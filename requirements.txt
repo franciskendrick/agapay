@@ -1,0 +1,6 @@
+flask
+pandas
+networkx
+matplotlib
+bcrypt
+pytest

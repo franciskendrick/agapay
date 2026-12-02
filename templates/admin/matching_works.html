@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}How the matching works — Admin — TUGMA{% endblock %}
+
+{% block content %}
+<h1 class="page-title">How the matching works</h1>
+<p class="page-subtitle">For presentations and grading. Everything here is produced by the Discrete Structures pipeline.</p>
+
+<div class="card" style="margin-bottom:18px;">
+  <ol style="margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; color:var(--ink);">
+    <li><strong>Check every tutor–student pair.</strong> A pair is compatible when <code>SubjectMatch ∧ TimeMatch ∧ LanguageMatch ∧ NotSelf</code> are all true.</li>
+    <li><strong>Draw a bipartite graph.</strong> Tutors on the left, students on the right, an edge whenever a pair is compatible.</li>
+    <li><strong>Pick the best set of edges.</strong> Give as many students as possible a tutor, never more than one tutor per student and never more than a tutor's limit.</li>
+  </ol>
+</div>
+
+<div class="stats-grid-4" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+  <div class="stat-card"><div class="stat-num">{{ total_pairs }}</div><div class="stat-label">Pairs checked (|T × S|)</div></div>
+  <div class="stat-card"><div class="stat-num">{{ rel_count }}</div><div class="stat-label">Compatible pairs (|R|)</div></div>
+  <div class="stat-card"><div class="stat-num">{{ match_count }}</div><div class="stat-label">Students matched (|M|)</div></div>
+</div>
+
+<h2 class="section-title">Safety checks</h2>
+<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:22px;">
+  {% for label, passed in checks %}
+    <div class="flash {{ 'flash-success' if passed else 'flash-error' }}">
+      {{ 'Passed:' if passed else 'Failed:' }} {{ label }}
+    </div>
+  {% endfor %}
+</div>
+
+<h2 class="section-title">The bipartite graph, before and after</h2>
+<form method="post" action="{{ url_for('admin_toggle_multi_subject') }}" class="card" style="padding:12px 16px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+  <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:var(--ink); font-size:13.5px; margin:0;">
+    <input type="checkbox" name="multi_subject" value="1" onchange="this.form.submit()" {{ 'checked' if multi_subject else '' }} style="width:16px; height:16px; accent-color:var(--primary);">
+    <span>Account for students with multiple needed subjects (split into <code>Student (Subject)</code> pairs, max 1 tutor per subject)</span>
+  </label>
+  <span class="pill {{ 'pill-green' if multi_subject else 'pill-muted' }}" style="white-space:nowrap;">
+    {{ '1 tutor per subject' if multi_subject else '1 tutor per student' }}
+  </span>
+</form>
+<div class="cards-grid-2">
+  <div class="card">
+    <div style="font-weight:800; color:var(--ink); margin-bottom:10px;">Every compatible pair (Compatibility Graph)</div>
+    <img src="{{ url_for('admin_graph_png', kind='compatibility') }}" alt="Compatibility Graph" style="width:100%; height:auto; border-radius:10px;">
+  </div>
+  <div class="card">
+    <div style="font-weight:800; color:var(--ink); margin-bottom:10px;">The pairs chosen (Selected Matching)</div>
+    <img src="{{ url_for('admin_graph_png', kind='selected') }}" alt="Selected Matching Graph" style="width:100%; height:auto; border-radius:10px;">
+  </div>
+</div>
+{% endblock %}
