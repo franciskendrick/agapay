@@ -531,13 +531,16 @@ def switch_plan(db, user_id, plan_code):
 
 
 def list_org_events(db, user_id=None):
-    events = db.fetch_all(
-        """SELECT e.*,
-                  (SELECT COUNT(*) FROM org_registrations r WHERE r.event_id = e.event_id) AS registered_count,
-                  (SELECT COUNT(*) FROM org_registrations r WHERE r.event_id = e.event_id AND r.attended = 1) AS attended_count
-           FROM org_events e
-           ORDER BY e.event_date ASC, e.start_time ASC"""
-    )
+    events = [
+        dict(r)
+        for r in db.fetch_all(
+            """SELECT e.*,
+                      (SELECT COUNT(*) FROM org_registrations r WHERE r.event_id = e.event_id) AS registered_count,
+                      (SELECT COUNT(*) FROM org_registrations r WHERE r.event_id = e.event_id AND r.attended = 1) AS attended_count
+               FROM org_events e
+               ORDER BY e.event_date ASC, e.start_time ASC"""
+        )
+    ]
     if user_id:
         my_regs = {
             r["event_id"]: r
