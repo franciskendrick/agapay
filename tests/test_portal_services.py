@@ -70,7 +70,7 @@ def test_migration_2_converts_existing_accounts(tmp_path):
                 "VALUES ('old@x.com','h','student',1)")
     con.commit(); con.close()
     d = Database(path)
-    assert migrate(d) == 4
+    assert migrate(d) == 5
     row = d.fetch_one("SELECT role, student_id FROM users WHERE email='old@x.com'")
     assert (row["role"], row["student_id"]) == ("member", 1)
     d.close()
@@ -216,7 +216,7 @@ def test_ensure_database_rebuilds_an_empty_file(tmp_path):
     from services.migrations import ensure_database
     path = tmp_path / "empty.db"
     path.touch()  # zero-byte file, e.g. created by a stray connection
-    assert ensure_database(path) == 4
+    assert ensure_database(path) == 5
     d = Database(path)
     assert d.fetch_one("SELECT COUNT(*) n FROM students")["n"] == 7
     d.close()

@@ -50,8 +50,8 @@ def test_migration_is_idempotent_and_preserves_seed(tmp_path):
     before = {t: count(database, t) for t in
               ("students", "tutors", "subjects", "student_schedule",
                "tutor_availability")}
-    assert migrate(database) == 4
-    assert migrate(database) == 4  # second run changes nothing
+    assert migrate(database) == 5
+    assert migrate(database) == 5  # second run changes nothing
     after = {t: count(database, t) for t in before}
     assert before == after
     assert before["students"] == 7 and before["tutors"] == 5
