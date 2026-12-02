@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Disputes &amp; Integrity Audits — Admin — AGAPAY{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Disputes &amp; Academic Integrity Audits</h1>
+<p class="page-subtitle">48-hour protection window disputes (5-business-day decision SLA) and monthly 2% session-room integrity audits.</p>
+
+<h2 class="section-title" style="margin-top:0;">Payment Disputes</h2>
+{% if disputes %}
+  <div class="cards-grid-2" style="margin-bottom:24px;">
+    {% for d in disputes %}
+      <div class="match-card">
+        <div class="card-header-row">
+          <div>
+            <div class="person-name">{{ d.subject_code }} · {{ d.student_name }} vs {{ d.tutor_name }}</div>
+            <div class="person-sub">{{ d.session_date }} · {{ fmt12(d.start_time) }} – {{ fmt12(d.end_time) }} · PHP {{ d.hourly_rate }} + PHP {{ d.platform_fee }} fee</div>
+          </div>
+          <span class="pill {{ 'pill-red' if d.status == 'open' else 'pill-green' }}">{{ d.status|replace('_', ' ')|title }}</span>
+        </div>
+        <div class="meta-lines">
+          <div><strong>Reason:</strong> {{ d.reason }}</div>
+        </div>
+        <div class="session-note-box">{{ d.details or 'No additional details.' }}</div>
+        {% if d.status == 'open' %}
+          <form method="post" action="{{ url_for('admin_disputes_page') }}">
+            <input type="hidden" name="dispute_id" value="{{ d.dispute_id }}">
+            <input type="text" name="note" class="form-control" placeholder="Resolution note..." style="margin-bottom:8px; min-height:34px; font-size:12.5px;">
+            <div class="card-actions" style="flex-wrap:wrap;">
+              <button type="submit" name="outcome" value="resolved_refund" class="btn btn-danger-outline btn-sm">Full Refund</button>
+              <button type="submit" name="outcome" value="resolved_partial" class="btn btn-outline btn-sm">Partial Refund</button>
+              <button type="submit" name="outcome" value="resolved_tutor" class="btn btn-primary btn-sm">Release to Tutor</button>
+            </div>
+          </form>
+        {% elif d.resolution_note %}
+          <div style="font-size:12px; color:var(--muted);">Resolution: {{ d.resolution_note }}</div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card" style="color:var(--muted); margin-bottom:24px;">No disputes filed right now.</div>
+{% endif %}
+
+<h2 class="section-title">Integrity-Flagged Sessions (Keyword &amp; Audit Queue)</h2>
+{% if flagged_sessions %}
+  <div class="cards-grid-2">
+    {% for s in flagged_sessions %}
+      <div class="match-card">
+        <div class="card-header-row">
+          <div class="person-name">{{ s.subject_code }} · {{ s.student_name }} &amp; {{ s.tutor_name }}</div>
+          <span class="pill pill-red">Flagged</span>
+        </div>
+        <div class="meta-lines">
+          <div>Declared Purpose: <strong>{{ s.purpose }}</strong></div>
+          <div>{{ s.session_date }} · {{ fmt12(s.start_time) }}</div>
+        </div>
+        <div class="session-note-box">{{ s.note }}</div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card" style="color:var(--muted);">No integrity-flagged booking requests right now.</div>
+{% endif %}
+{% endblock %}

@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Create Account — TUGMA{% endblock %}
+{% block title %}Create Account — AGAPAY{% endblock %}
 {% block body %}
 <div class="auth-split">
   <div class="auth-left">
     <a href="{{ url_for('index') }}" style="display:flex; align-items:center; gap:10px; font-weight:800; font-size:20px;">
-      <img src="{{ url_for('serve_assets', filename='logo.png') }}" alt="TUGMA" style="width:36px; height:36px; border-radius:9px;">
-      TUGMA
+      <img src="{{ url_for('serve_assets', filename='logo.svg') }}" alt="AGAPAY" style="width:36px; height:36px; border-radius:9px;">
+      AGAPAY
     </a>
     <div>
-      <h2 style="font-size: 28px; font-weight: 800; margin: 0 0 10px 0; line-height: 1.2;">Join TUGMA peer tutoring.</h2>
-      <p style="margin: 0 0 16px 0; color: rgba(255,255,255,0.85);">Learn from peers who aced the subject, or tutor subjects you're strong in.</p>
-      <div style="font-size: 13px; font-weight: 700; color: #D4E9DD;">De La Salle University – Dasmariñas</div>
+      <h2 style="font-size: 28px; font-weight: 800; margin: 0 0 10px 0; line-height: 1.2;">Join AGAPAY peer tutoring.</h2>
+      <p style="margin: 0 0 16px 0; color: rgba(255,255,255,0.85);">Learn from verified peers who aced your exact course code, or earn 100% of your tutoring rate.</p>
+      <div style="font-size: 13px; font-weight: 700; color: #D4E9DD;">Philippine University Network</div>
     </div>
   </div>
 
@@ -18,7 +18,7 @@
     <a href="{{ url_for('login_page') }}" style="position:absolute; top:28px; left:36px; font-size:13px; font-weight:700; color:var(--body);">&lt; Back</a>
     <div class="auth-card">
       <h1 style="font-size: 28px; font-weight: 800; color: var(--ink); margin: 0 0 6px 0;">Create account</h1>
-      <p style="margin: 0 0 18px 0; color: var(--muted); font-size: 13px;">Set up your TUGMA student or tutor profile.</p>
+      <p style="margin: 0 0 18px 0; color: var(--muted); font-size: 13px;">Set up your AGAPAY student or tutor profile.</p>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -37,7 +37,15 @@
         </div>
         <div class="form-group">
           <label class="form-label">Email</label>
-          <input type="email" name="email" class="form-control" placeholder="DLSU-D Email" required>
+          <input type="email" name="email" class="form-control" placeholder="University Email" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">University</label>
+          <select name="university" class="form-control">
+            {% for u in UNIVERSITIES %}
+              <option value="{{ u }}">{{ u }}</option>
+            {% endfor %}
+          </select>
         </div>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
           <div class="form-group">

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Course-Code Study Repository — AGAPAY{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+  <div>
+    <h1 class="page-title" style="margin:0;">Course-Code Study Repository</h1>
+    <p class="page-subtitle" style="margin:2px 0 0 0;">Original practice sets, reviewers, and notes indexed by university &amp; course code.</p>
+  </div>
+  <div class="card" style="padding:8px 14px;">
+    {% if has_unlimited %}
+      <span class="pill pill-green">Unlimited Access ({{ PLANS[user_plan]['name'] }})</span>
+    {% else %}
+      <span class="pill pill-amber">Free Tier: {{ views_used }} / 5 items used this month</span>
+      <a href="{{ url_for('plans_page') }}" style="font-size:12px; font-weight:700; color:var(--primary); margin-left:6px;">Upgrade</a>
+    {% endif %}
+  </div>
+</div>
+
+<form method="get" action="{{ url_for('repository_page') }}" class="card" style="padding:12px 16px; margin-bottom:18px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+  <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Search course code (e.g. S-ITCS112) or title" style="flex:1; min-width:220px;">
+  <select name="university" class="form-control" style="width:200px;">
+    <option value="">All Universities</option>
+    {% for u in UNIVERSITIES %}
+      <option value="{{ u }}" {{ 'selected' if univ == u else '' }}>{{ u }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+</form>
+
+{% if viewed_item %}
+  <div class="card" style="border-color:var(--primary); margin-bottom:18px;">
+    <div style="display:flex; justify-content:space-between; align-items:start; gap:12px; margin-bottom:8px;">
+      <div>
+        <span class="pill pill-green">{{ viewed_item.course_code }} · {{ viewed_item.university }}</span>
+        <span class="pill pill-amber">{{ viewed_item.resource_type }}</span>
+        <h2 style="margin:8px 0 2px 0; font-size:18px; color:var(--ink);">{{ viewed_item.title }}</h2>
+      </div>
+      <form method="post" action="{{ url_for('report_resource_route', resource_id=viewed_item.resource_id) }}">
+        <button type="submit" class="btn btn-danger-outline btn-sm">Report Copyright / Takedown</button>
+      </form>
+    </div>
+    <div style="white-space:pre-wrap; background:var(--bg); padding:14px; border-radius:10px; font-size:13.5px; color:var(--ink);">{{ viewed_item.content }}</div>
+  </div>
+{% endif %}
+
+<div style="display:grid; grid-template-columns: minmax(0, 1fr) 340px; gap:18px; align-items:start;">
+  <div class="cards-grid-2">
+    {% for item in items %}
+      <div class="match-card">
+        <div class="card-header-row">
+          <span class="pill pill-green">{{ item.course_code }}</span>
+          <span class="pill pill-amber">{{ item.resource_type }}</span>
+        </div>
+        <div style="font-weight:800; font-size:15px; color:var(--ink); margin-bottom:4px;">{{ item.title }}</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:12px;">{{ item.university }} · By {{ item.author_name }}</div>
+        <div class="card-actions">
+          <a href="{{ url_for('repository_page', view=item.resource_id, q=q, university=univ) }}" class="btn btn-primary btn-sm">Open Material</a>
+        </div>
+      </div>
+    {% else %}
+      <div class="card" style="color:var(--muted);">No study materials match your filter.</div>
+    {% endfor %}
+  </div>
+
+  <!-- Tutor Pro Publish Panel -->
+  <div class="card">
+    <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:800; color:var(--ink);">Publish Original Material</h3>
+    <p style="font-size:12px; color:var(--muted); margin:0 0 12px 0;">
+      {% if can_publish %}
+        Tutor Pro active: publish original practice sets &amp; reviewers (RA 8293 compliant).
+      {% else %}
+        Requires <strong>Tutor Pro</strong> (PHP 149/mo) to publish to the repository.
+      {% endif %}
+    </p>
+    <form method="post" action="{{ url_for('publish_resource_route') }}">
+      <div class="form-group">
+        <label class="form-label">Course Code</label>
+        <input type="text" name="course_code" class="form-control" placeholder="e.g. S-ITCS112" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">University</label>
+        <select name="university" class="form-control">
+          {% for u in UNIVERSITIES %}<option value="{{ u }}">{{ u }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Title</label>
+        <input type="text" name="title" class="form-control" placeholder="Topic summary or practice set" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Type</label>
+        <select name="resource_type" class="form-control">
+          <option value="Reviewer">Reviewer</option>
+          <option value="Practice Set">Practice Set</option>
+          <option value="Notes">Notes</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Content</label>
+        <textarea name="content" class="form-control" rows="4" required></textarea>
+      </div>
+      <label style="display:flex; gap:8px; align-items:start; font-size:11.5px; color:var(--body); margin-bottom:12px;">
+        <input type="checkbox" name="original_attested" value="1" required>
+        <span>I attest this is original work (no copyrighted textbooks, prof slides, or active exam papers).</span>
+      </label>
+      <button type="submit" class="btn btn-primary btn-full" {{ 'disabled' if not can_publish else '' }}>Publish Resource</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

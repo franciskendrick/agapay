@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}TUGMA — Peer Tutoring at DLSU-D{% endblock %}</title>
+  <title>{% block title %}AGAPAY — Peer Tutoring for Philippine Universities{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tugma.css') }}">
 </head>
 <body class="{{ 'tutor-theme' if mode == 'Tutoring' else '' }}">
@@ -11,10 +11,10 @@
   <!-- Top Bar -->
   <header class="topbar">
     <a href="{{ url_for('admin_home' if user and user.role == 'admin' else 'home') }}" class="brand-link">
-      <img src="{{ url_for('serve_assets', filename='logo.png') }}" alt="TUGMA" class="brand-logo">
+      <img src="{{ url_for('serve_assets', filename='logo.svg') }}" alt="AGAPAY" class="brand-logo">
       <div class="brand-text-wrap">
-        <span class="brand-title">TUGMA</span>
-        <span class="brand-sub">Peer tutoring at DLSU-D</span>
+        <span class="brand-title">AGAPAY</span>
+        <span class="brand-sub">Side-by-side learning for your exact course code</span>
       </div>
     </a>
 
@@ -85,6 +85,8 @@
           {% if user and user.role == 'admin' %}
             {% set ep = request.endpoint %}
             <a href="{{ url_for('admin_home') }}" class="nav-item {{ 'active' if ep == 'admin_home' else '' }}">Home</a>
+            <a href="{{ url_for('admin_verification_page') }}" class="nav-item {{ 'active' if ep == 'admin_verification_page' else '' }}">Verification Desk</a>
+            <a href="{{ url_for('admin_disputes_page') }}" class="nav-item {{ 'active' if ep == 'admin_disputes_page' else '' }}">Disputes & Audits</a>
             <a href="{{ url_for('admin_matches') }}" class="nav-item {{ 'active' if ep == 'admin_matches' else '' }}">Matches</a>
             <a href="{{ url_for('admin_people') }}" class="nav-item {{ 'active' if ep == 'admin_people' else '' }}">People</a>
             <a href="{{ url_for('admin_inspector') }}" class="nav-item {{ 'active' if ep == 'admin_inspector' else '' }}">Can these two match?</a>
@@ -103,10 +105,30 @@
               <span>Calendar</span>
             </a>
             <a href="{{ url_for('sessions_page') }}" class="nav-item {{ 'active' if ep == 'sessions_page' else '' }}">
-              <span>Sessions</span>
+              <span>Sessions & Pay</span>
             </a>
+            <a href="{{ url_for('messages_page') }}" class="nav-item {{ 'active' if ep == 'messages_page' else '' }}">
+              <span>Messages {% if unread_msgs > 0 %}<span class="pill pill-green" style="font-size:10px;padding:1px 6px;">{{ unread_msgs }}</span>{% endif %}</span>
+            </a>
+            <a href="{{ url_for('repository_page') }}" class="nav-item {{ 'active' if ep == 'repository_page' else '' }}">
+              <span>Study Repository</span>
+            </a>
+            <a href="{{ url_for('peer_rooms_page') }}" class="nav-item {{ 'active' if ep == 'peer_rooms_page' else '' }}">
+              <span>Peer Study Rooms</span>
+            </a>
+            <a href="{{ url_for('orgs_page') }}" class="nav-item {{ 'active' if ep == 'orgs_page' else '' }}">
+              <span>Org Review Events</span>
+            </a>
+            {% if mode == 'Tutoring' %}
+            <a href="{{ url_for('tutor_agapay_page') }}" class="nav-item {{ 'active' if ep == 'tutor_agapay_page' else '' }}">
+              <span>Tutor Hub (BIR & Badges)</span>
+            </a>
+            {% endif %}
             <a href="{{ url_for('people_page') }}" class="nav-item {{ 'active' if ep == 'people_page' else '' }}">
               <span>People</span>
+            </a>
+            <a href="{{ url_for('plans_page') }}" class="nav-item {{ 'active' if ep == 'plans_page' else '' }}">
+              <span>Plans ({{ PLANS[user_plan]['name'] if user_plan in PLANS else 'Free' }})</span>
             </a>
           {% endif %}
         </nav>

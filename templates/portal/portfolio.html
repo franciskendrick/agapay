@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{{ p.tutor.name }} — Verified Tutor Portfolio — AGAPAY{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:18px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+    <div class="person-meta">
+      <div class="avatar" style="width:60px; height:60px; font-size:20px;">{{ initials(p.tutor.name) }}</div>
+      <div>
+        <h1 class="page-title" style="margin:0;">{{ p.tutor.name }}</h1>
+        <div style="font-size:13px; color:var(--muted);">{{ p.tutor.university or 'DLSU-D' }} · {{ p.tutor.course }}, Year {{ p.tutor.grade_level }}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+          {% if p.tutor.badge_verified_student %}<span class="pill pill-green">✓ Verified Student</span>{% endif %}
+          {% if p.tutor.badge_course_verified %}<span class="pill pill-green">✓ Course Verified</span>{% endif %}
+          {% if p.tutor.badge_top_performer %}<span class="pill pill-amber">★ Top Performer</span>{% endif %}
+          {% if p.tutor.badge_trusted_tutor %}<span class="pill pill-green">🛡 Trusted Tutor</span>{% endif %}
+          {% if p.tutor.badge_exam_ready %}<span class="pill pill-amber">Exam-Ready</span>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:22px; font-weight:800; color:var(--primary);">PHP {{ p.tutor.hourly_rate or 200 }}/hr</div>
+      <div style="font-size:12px; color:var(--muted);">Shareable AGAPAY Verified Record</div>
+    </div>
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:14px; margin-bottom:18px;">
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); font-weight:700;">VERIFIED TUTORING HOURS</div>
+    <div style="font-size:26px; font-weight:800; color:var(--ink);">{{ p.verified_hours }} hrs</div>
+  </div>
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); font-weight:700;">COMPLETED BOOKINGS</div>
+    <div style="font-size:26px; font-weight:800; color:var(--ink);">{{ p.completed_sessions }}</div>
+  </div>
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); font-weight:700;">AVERAGE RATING</div>
+    <div style="font-size:26px; font-weight:800; color:var(--primary);">★ {{ p.avg_rating }} / 5.0</div>
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap:18px;">
+  <div class="card">
+    <h3 style="margin:0 0 10px 0; font-size:16px; font-weight:800; color:var(--ink);">Verified Course Codes</h3>
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      {% for s in p.subjects %}
+        <div style="padding:8px 12px; border:1px solid var(--border); border-radius:10px; display:flex; justify-content:space-between;">
+          <strong>{{ s.subject_code }}</strong>
+          <span style="color:var(--muted); font-size:12.5px;">{{ s.subject_name.title() }}</span>
+        </div>
+      {% else %}
+        <div style="color:var(--muted); font-size:13px;">No courses listed yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 10px 0; font-size:16px; font-weight:800; color:var(--ink);">Verified Student Reviews</h3>
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      {% for r in p.reviews %}
+        <div style="padding:10px 12px; background:var(--bg); border-radius:10px;">
+          <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700;">
+            <span>{{ r.student_name }}</span>
+            <span style="color:var(--primary);">★ {{ r.avg_score }} / 5</span>
+          </div>
+          <div style="font-size:11px; color:var(--muted);">{{ r.created_at }}</div>
+        </div>
+      {% else %}
+        <div style="color:var(--muted); font-size:13px;">Only completed on-platform bookings can leave reviews.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

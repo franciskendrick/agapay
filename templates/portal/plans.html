@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Plans &amp; Billing — AGAPAY{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Plans &amp; Subscriptions</h1>
+<p class="page-subtitle">Freemium model: core matching, chat, and the session room stay free. Switch plans below to demo tier limits live.</p>
+
+<div class="cards-grid-2" style="grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));">
+  {% for code, p in PLANS.items() %}
+    {% set is_curr = current_plan == code %}
+    <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; border-color:{{ 'var(--primary)' if is_curr else 'var(--border)' }}; border-width:{{ '2px' if is_curr else '1px' }};">
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span class="pill {{ 'pill-green' if is_curr else 'pill-amber' }}">{{ p.who }}</span>
+          {% if is_curr %}<span class="pill pill-green">Active Plan</span>{% endif %}
+        </div>
+        <h2 style="margin:0 0 4px 0; font-size:18px; font-weight:800; color:var(--ink);">{{ p.name }}</h2>
+        <div style="font-size:22px; font-weight:800; color:var(--primary); margin-bottom:10px;">{{ p.price_label }}</div>
+        <p style="font-size:12.5px; color:var(--muted); margin:0 0 16px 0;">{{ p.tagline }}</p>
+      </div>
+      <form method="post" action="{{ url_for('switch_plan_route') }}">
+        <input type="hidden" name="plan" value="{{ code }}">
+        <button type="submit" class="btn {{ 'btn-outline' if is_curr else 'btn-primary' }} btn-full" {{ 'disabled' if is_curr else '' }}>
+          {{ 'Current Plan' if is_curr else 'Activate ' + p.name }}
+        </button>
+      </form>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

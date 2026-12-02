@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Verification Desk — Admin — AGAPAY{% endblock %}
+
+{% block content %}
+<h1 class="page-title">COO Verification Desk</h1>
+<p class="page-subtitle">72-hour turnaround · Grant Verified Student, Course Verified, Top Performer, and Trusted Tutor badges. Uploaded images auto-delete 30 days after decision (RA 10173).</p>
+
+{% if reqs %}
+  <div class="cards-grid-2">
+    {% for r in reqs %}
+      <div class="match-card">
+        <div class="card-header-row">
+          <div>
+            <div class="person-name">{{ r.tutor_name }}</div>
+            <div class="person-sub">{{ r.university }} · {{ r.school_email }}</div>
+          </div>
+          <span class="pill {{ 'pill-amber' if r.status == 'pending' else ('pill-green' if r.status == 'approved' else 'pill-red') }}">{{ r.status|title }}</span>
+        </div>
+        <div class="meta-lines" style="margin-bottom:10px;">
+          <div>ID Check: <strong>{{ r.id_type }}</strong> · COR: <strong>{{ r.cor_ref }}</strong></div>
+          <div>Course: <strong>{{ r.course_code }}</strong> · Grade: <strong>{{ r.grade_value }}</strong></div>
+          {% if r.honors_claim %}<div>★ Honors / Dean's List Claim Included</div>{% endif %}
+        </div>
+        {% if r.status == 'pending' %}
+          <form method="post" action="{{ url_for('admin_verification_page') }}">
+            <input type="hidden" name="request_id" value="{{ r.request_id }}">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px; margin-bottom:10px;">
+              <label><input type="checkbox" name="badge_verified_student" value="1" checked> Verified Student</label>
+              <label><input type="checkbox" name="badge_course_verified" value="1" checked> Course Verified</label>
+              <label><input type="checkbox" name="badge_top_performer" value="1" {{ 'checked' if r.honors_claim else '' }}> Top Performer</label>
+              <label><input type="checkbox" name="badge_trusted_tutor" value="1"> Trusted Tutor</label>
+            </div>
+            <input type="text" name="note" class="form-control" placeholder="Reviewer note (optional)" style="margin-bottom:8px; min-height:34px; font-size:12.5px;">
+            <div class="card-actions">
+              <button type="submit" name="decision" value="reject" class="btn btn-danger-outline btn-sm">Reject</button>
+              <button type="submit" name="decision" value="approve" class="btn btn-primary btn-sm">Approve &amp; Grant Badges</button>
+            </div>
+          </form>
+        {% elif r.reviewer_note %}
+          <div class="session-note-box">Note: {{ r.reviewer_note }}</div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card" style="color:var(--muted);">No verification applications submitted yet. Tutors can submit from <strong>Tutor Hub</strong>.</div>
+{% endif %}
+{% endblock %}

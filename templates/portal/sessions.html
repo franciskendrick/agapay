@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Sessions — TUGMA{% endblock %}
+{% block title %}Sessions &amp; Payments — AGAPAY{% endblock %}
 
 {% block content %}
-<h1 class="page-title">Sessions</h1>
-<p class="page-subtitle">Requests still open, sessions coming up, and the ones that are over.</p>
+<h1 class="page-title">Sessions &amp; Payments</h1>
+<p class="page-subtitle">Manage bookings, PayMongo escrow checkout, built-in video rooms, and the 48-hour protection window.</p>
 
 <div class="tab-bar">
   <a href="{{ url_for('sessions_page', tab='pending') }}" class="tab-pill {{ 'active' if active_tab == 'pending' else '' }}">Pending</a>
-  <a href="{{ url_for('sessions_page', tab='upcoming') }}" class="tab-pill {{ 'active' if active_tab == 'upcoming' else '' }}">Upcoming</a>
+  <a href="{{ url_for('sessions_page', tab='upcoming') }}" class="tab-pill {{ 'active' if active_tab == 'upcoming' else '' }}">Upcoming &amp; Active</a>
   <a href="{{ url_for('sessions_page', tab='history') }}" class="tab-pill {{ 'active' if active_tab == 'history' else '' }}">History</a>
 </div>
 
@@ -27,13 +27,17 @@
                 <div class="person-sub">{{ 'Peer tutor' if mode == 'Learning' else 'Student' }}, {{ peer_course }}</div>
               </div>
             </div>
-            <span class="pill pill-amber">Pending</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span class="pill pill-amber">Pending (12h SLA)</span>
+              {% if s.flagged_integrity %}<span class="pill pill-red">Integrity Flagged</span>{% endif %}
+            </div>
           </div>
           <div class="meta-lines">
-            <div>{{ s.subject_name }}</div>
+            <div><strong>{{ s.subject_name }}</strong> · Purpose: {{ s.purpose or 'Concept Review' }}</div>
             <div>{{ s.session_date }} · {{ fmt12(s.start_time) }} – {{ fmt12(s.end_time) }}</div>
+            <div>Rate: PHP {{ s.hourly_rate or 200 }} + PHP {{ s.platform_fee if s.platform_fee is not none else 20 }} platform fee</div>
           </div>
-          <div class="session-note-box">{{ s.note or ('Waiting for a reply' if mode == 'Learning' else 'No message attached') }}</div>
+          <div class="session-note-box">{{ s.note or ('Waiting for tutor reply within 12 hours' if mode == 'Learning' else 'No message attached') }}</div>
           <div class="card-actions">
             {% if mode == 'Learning' %}
               <a href="{{ url_for('tutor_profile', tutor_id=s.tutor_id) }}" class="btn btn-outline btn-sm">View profile</a>
@@ -64,6 +68,9 @@
       {% for s in tabs.upcoming %}
         {% set peer_name = s.tutor_name if mode == 'Learning' else s.student_name %}
         {% set peer_course = s.tutor_course if mode == 'Learning' else s.student_course %}
+        {% set pay = s.payment_status or 'unpaid' %}
+        {% set fee = 0 if user_plan in ('study_pass_monthly', 'study_pass_semester', 'org') else (s.platform_fee if s.platform_fee is not none else 20) %}
+        {% set total = (s.hourly_rate or 200) + fee %}
         <div class="match-card">
           <div class="card-header-row">
             <div class="person-meta">
@@ -73,18 +80,60 @@
                 <div class="person-sub">{{ 'Your tutor' if mode == 'Learning' else 'Your student' }}, {{ peer_course }}</div>
               </div>
             </div>
-            <span class="pill pill-green">Confirmed</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span class="pill pill-green">Confirmed</span>
+              {% if pay == 'unpaid' %}
+                <span class="pill pill-amber">Awaiting Payment</span>
+              {% elif pay == 'held' %}
+                <span class="pill pill-green">Escrow Held · 48h Protected</span>
+              {% elif pay == 'released' %}
+                <span class="pill pill-green">Completed &amp; Paid</span>
+              {% elif pay == 'disputed' %}
+                <span class="pill pill-red">Disputed (COO Review)</span>
+              {% elif pay == 'refunded' %}
+                <span class="pill pill-red">Refunded</span>
+              {% endif %}
+            </div>
           </div>
           <div class="meta-lines">
-            <div>{{ s.subject_name }}</div>
+            <div><strong>{{ s.subject_name }}</strong> · Purpose: {{ s.purpose or 'Concept Review' }}</div>
             <div>{{ s.session_date }} · {{ fmt12(s.start_time) }} – {{ fmt12(s.end_time) }}</div>
+            <div>
+              Tutor Rate: PHP {{ s.hourly_rate or 200 }} · Fee: PHP {{ fee }}
+              {% if s.payment_method %} · Paid via {{ s.payment_method }}{% endif %}
+              {% if s.has_recording %} · <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">7-Day Recording</span>{% endif %}
+            </div>
           </div>
           {% if s.note %}<div class="session-note-box">{{ s.note }}</div>{% endif %}
-          <div class="card-actions">
-            <a href="{{ url_for('tutor_profile', tutor_id=s.tutor_id) if mode == 'Learning' else url_for('student_profile', student_id=s.student_id) }}" class="btn btn-outline btn-sm">View profile</a>
-            <form action="{{ url_for('cancel_session_route', session_id=s.session_id) }}" method="post">
-              <button type="submit" class="btn btn-danger-outline btn-sm btn-full">Cancel session</button>
+
+          {% if mode == 'Learning' and pay == 'unpaid' %}
+            <form action="{{ url_for('pay_session_route', session_id=s.session_id) }}" method="post" style="background:var(--bg); padding:10px 12px; border-radius:10px; margin-bottom:10px;">
+              <div style="font-size:12px; font-weight:700; color:var(--ink); margin-bottom:6px;">PayMongo Escrow Checkout · Total: PHP {{ total }}</div>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <select name="method" class="form-control" style="flex:1; min-height:34px; font-size:12.5px;">
+                  <option value="GCash">GCash (2.23% + VAT)</option>
+                  <option value="Maya">Maya</option>
+                  <option value="QR Ph">QR Ph</option>
+                  <option value="Card">Debit / Credit Card</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Pay PHP {{ total }}</button>
+              </div>
             </form>
+          {% endif %}
+
+          <div class="card-actions" style="flex-wrap:wrap;">
+            <a href="{{ url_for('session_room_page', session_id=s.session_id) }}" class="btn btn-primary btn-sm">Enter Session Room</a>
+            {% if mode == 'Learning' and pay == 'held' %}
+              <form action="{{ url_for('confirm_session_route', session_id=s.session_id) }}" method="post">
+                <button type="submit" class="btn btn-outline btn-sm">Confirm &amp; Release</button>
+              </form>
+              <button type="button" class="btn btn-danger-outline btn-sm" onclick="openDisputeModal({{ s.session_id }})">Open Dispute</button>
+            {% else %}
+              <a href="{{ url_for('tutor_profile', tutor_id=s.tutor_id) if mode == 'Learning' else url_for('student_profile', student_id=s.student_id) }}" class="btn btn-outline btn-sm">Profile</a>
+              <form action="{{ url_for('cancel_session_route', session_id=s.session_id) }}" method="post">
+                <button type="submit" class="btn btn-danger-outline btn-sm">Cancel</button>
+              </form>
+            {% endif %}
           </div>
         </div>
       {% endfor %}
@@ -105,13 +154,14 @@
               <div class="avatar">{{ initials(peer_name) }}</div>
               <div>
                 <div class="person-name">{{ peer_name }}</div>
-                <div class="person-sub">{{ s.subject_name }}</div>
+                <div class="person-sub">{{ s.subject_name }} · {{ s.purpose or 'Concept Review' }}</div>
               </div>
             </div>
             <span class="pill {{ pill_cls }}">{{ s.status|title }}</span>
           </div>
           <div class="meta-lines">
             <div>{{ s.session_date }} · {{ fmt12(s.start_time) }} – {{ fmt12(s.end_time) }}</div>
+            <div>Payment: {{ (s.payment_status or 'unpaid')|title }}</div>
           </div>
           <div class="card-actions">
             <a href="{{ url_for('tutor_profile', tutor_id=s.tutor_id) if mode == 'Learning' else url_for('student_profile', student_id=s.student_id) }}" class="btn btn-outline btn-sm">View profile</a>
@@ -123,24 +173,45 @@
     <div class="card" style="color:var(--muted);">No past sessions yet.</div>
   {% endif %}
 {% endif %}
+
+<!-- 48-Hour Protection Dispute Modal -->
+<div class="modal-backdrop" id="disputeModal">
+  <div class="modal-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0; font-size:18px; font-weight:800; color:var(--ink);">48-Hour Protection Dispute</h3>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeDisputeModal()">✕</button>
+    </div>
+    <p style="font-size:12.5px; color:var(--muted); margin-top:0;">Opening a dispute holds the tutor's payout while the COO reviews booking logs, chat, and attendance within 5 business days.</p>
+    <form id="disputeForm" method="post">
+      <div class="form-group">
+        <label class="form-label">Reason</label>
+        <select name="reason" class="form-control" required>
+          {% for r in DISPUTE_REASONS %}
+            <option value="{{ r }}">{{ r }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Details</label>
+        <textarea name="details" class="form-control" rows="3" placeholder="Describe what happened..." required></textarea>
+      </div>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" class="btn btn-ghost" onclick="closeDisputeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Submit Dispute</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}
 
-{% block right_rail %}
-<aside class="right-rail">
-  <div class="card">
-    <strong style="color:var(--ink); display:block; margin-bottom:10px;">Your sessions</strong>
-    <div style="display:flex; flex-direction:column; gap:8px; font-size:13px;">
-      <div><strong>{{ tabs.reply|length if mode == 'Tutoring' else tabs.sent|length }}</strong> pending</div>
-      <div><strong>{{ tabs.upcoming|length }}</strong> upcoming session(s)</div>
-      <div><strong>{{ tabs.past|length }}</strong> in history</div>
-    </div>
-  </div>
-  {% if mode == 'Learning' %}
-  <div class="card">
-    <strong style="color:var(--ink); display:block; margin-bottom:6px;">Need help with a class?</strong>
-    <p style="margin:0 0 12px 0; font-size:12.5px; color:var(--muted);">Browse peer tutors and send a request in a few clicks.</p>
-    <a href="{{ url_for('classes_page') }}" class="btn btn-primary btn-sm btn-full">Find a tutor</a>
-  </div>
-  {% endif %}
-</aside>
+{% block scripts %}
+<script>
+function openDisputeModal(sessionId) {
+  document.getElementById('disputeForm').action = `/sessions/${sessionId}/dispute`;
+  document.getElementById('disputeModal').classList.add('open');
+}
+function closeDisputeModal() {
+  document.getElementById('disputeModal').classList.remove('open');
+}
+</script>
 {% endblock %}

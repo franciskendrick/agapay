@@ -72,6 +72,39 @@ from services.session_service import (
     respond as respond_session,
     upcoming_dates,
 )
+from services.agapay_service import (
+    DISPUTE_REASONS,
+    PLANS,
+    PURPOSES,
+    UNIVERSITIES,
+    check_in_org_event,
+    confirm_session_completion,
+    create_org_event,
+    create_peer_room,
+    get_shareable_portfolio,
+    get_thread,
+    get_tutor_finance_summary,
+    has_study_pass,
+    has_tutor_pro,
+    join_peer_room,
+    list_conversations,
+    list_messageable_users,
+    list_org_events,
+    monthly_peer_minutes,
+    monthly_repo_views,
+    open_dispute,
+    pay_for_session,
+    publish_resource,
+    resolve_dispute,
+    review_verification_request,
+    rsvp_org_event,
+    send_message,
+    submit_verification_request,
+    switch_plan,
+    update_bir_onboarding,
+    update_tutor_agapay_settings,
+    view_resource,
+)
 from src.database import Database
 from src.visualization import TUGMAVisualizer
 
@@ -162,11 +195,20 @@ def inject_globals():
     user = current_user()
     mode = active_mode(user)
     notif_count = 0
+    unread_msgs = 0
     tutor_verified = None
+    user_plan = (user.get("plan") if user else "free") or "free"
     if user and user["role"] == "member":
         if user["tutor_id"]:
             t_row = get_db().fetch_one("SELECT verified FROM tutors WHERE tutor_id = ?", (user["tutor_id"],))
             tutor_verified = bool(t_row["verified"]) if t_row else False
+        try:
+            unread_msgs = get_db().fetch_one(
+                "SELECT COUNT(*) AS n FROM messages WHERE receiver_user_id = ? AND is_read = 0",
+                (user["user_id"],),
+            )["n"]
+        except Exception:
+            unread_msgs = 0
         if mode:
             try:
                 tabs = list_sessions(get_db(), user["user_id"], mode)
@@ -177,12 +219,18 @@ def inject_globals():
         "user": user,
         "mode": mode,
         "tutor_verified": tutor_verified,
+        "user_plan": user_plan,
+        "unread_msgs": unread_msgs,
         "initials": initials,
         "fmt12": fmt12,
         "fmt_range": fmt_range,
         "notif_count": notif_count,
         "DAYS": DAYS,
         "LANGUAGES": LANGUAGES,
+        "UNIVERSITIES": UNIVERSITIES,
+        "PURPOSES": PURPOSES,
+        "PLANS": PLANS,
+        "DISPUTE_REASONS": DISPUTE_REASONS,
     }
 
 
@@ -281,14 +329,22 @@ def register_page():
             grade_level = 0
         password = request.form.get("password", "")
         confirm = request.form.get("confirm_password", "")
+        university = request.form.get("university", "DLSU-D")
+        if university not in UNIVERSITIES:
+            university = "DLSU-D"
         try:
+            db = get_db()
             created = auth_register(
-                get_db(), full_name, email, password, confirm,
+                db, full_name, email, password, confirm,
                 role, grade_level, course
             )
+            if created.get("student_id"):
+                db.execute("UPDATE students SET university = ? WHERE student_id = ?", (university, created["student_id"]))
+            if created.get("tutor_id"):
+                db.execute("UPDATE tutors SET university = ? WHERE tutor_id = ?", (university, created["tutor_id"]))
             session["user_id"] = created["user_id"]
             session["mode"] = created["modes"][0] if created["modes"] else None
-            flash("Welcome to TUGMA! Your account has been created.", "success")
+            flash("Welcome to AGAPAY! Your account has been created.", "success")
             return redirect(url_for("home"))
         except AuthError as err:
             flash(str(err), "error")
@@ -422,9 +478,11 @@ def _evaluate_student_tutors(db, sid, subject_code, data):
     svc = Services()
     try:
         tutors = db.fetch_all(
-            "SELECT t.*, COALESCE(AVG(r.score), 0) AS avg_rating, "
+            "SELECT t.*, u.user_id AS tutor_user_id, COALESCE(u.plan, 'free') AS tutor_plan, "
+            "COALESCE(AVG(r.score), 0) AS avg_rating, "
             "COUNT(DISTINCT tr.review_id) AS review_count "
             "FROM tutors t "
+            "LEFT JOIN users u ON u.tutor_id = t.tutor_id "
             "LEFT JOIN tutor_reviews tr ON tr.tutor_id = t.tutor_id "
             "LEFT JOIN tutor_review_scores r ON r.review_id = tr.review_id "
             "WHERE t.verified = 1 "
@@ -479,6 +537,8 @@ def _evaluate_student_tutors(db, sid, subject_code, data):
                 "remaining_spots": remaining_spots,
                 "avg_rating": avg_rating,
                 "is_suggested": tid in recommended_tids,
+                "is_pro": has_tutor_pro(t["tutor_plan"]),
+                "tutor_user_id": t["tutor_user_id"],
                 "rules_met": rules_met,
             }
             if subj_ok and ev["time_match"] and ev["language_match"] and cap_ok:
@@ -486,7 +546,7 @@ def _evaluate_student_tutors(db, sid, subject_code, data):
             elif rules_met >= 2:
                 almost_matches.append(card)
         full_matches.sort(
-            key=lambda c: (not c["is_suggested"], -c["avg_rating"], -c["remaining_spots"])
+            key=lambda c: (not c["is_pro"], not c["is_suggested"], -c["avg_rating"], -c["remaining_spots"])
         )
         almost_matches.sort(
             key=lambda c: (not c["subj_ok"], not c["time_ok"], not c["lang_ok"], not c["cap_ok"], -c["avg_rating"])
@@ -863,6 +923,7 @@ def request_session_route():
     subject_id = request.form.get("subject_id", type=int)
     slot_value = request.form.get("slot", "")  # "YYYY-MM-DD|HH:MM|HH:MM"
     note = request.form.get("note", "")
+    purpose = request.form.get("purpose", "Concept Review")
     try:
         slot_parts = slot_value.split("|")
         if len(slot_parts) != 3 or not all(part.strip() for part in slot_parts):
@@ -870,7 +931,7 @@ def request_session_route():
         session_date, start, end = (part.strip() for part in slot_parts)
         request_session(
             get_db(), user["user_id"], tutor_id, subject_id,
-            session_date, start, end, note
+            session_date, start, end, note, purpose=purpose
         )
         flash("Tutoring request sent!", "success")
         return redirect(url_for("sessions_page", tab="pending"))
@@ -1343,6 +1404,464 @@ def admin_graph_png():
     plt.close(fig)
     buf.seek(0)
     return Response(buf.getvalue(), mimetype="image/png")
+
+
+# ---------------------------------------------------------------------------
+# Agapay: Built-In Session Room (Video, Whiteboard, View-Only Screen Share)
+# ---------------------------------------------------------------------------
+@app.route("/room/<int:session_id>")
+@login_required("member")
+def session_room_page(session_id):
+    user = current_user()
+    db = get_db()
+    row = db.fetch_one(
+        """SELECT x.*, s.name AS student_name, t.name AS tutor_name,
+                  sub.subject_code, sub.subject_name
+           FROM sessions x
+           JOIN students s ON s.student_id = x.student_id
+           JOIN tutors t ON t.tutor_id = x.tutor_id
+           JOIN subjects sub ON sub.subject_id = x.subject_id
+           WHERE x.session_id = ?""",
+        (session_id,),
+    )
+    if not row or (row["student_id"] != user["student_id"] and row["tutor_id"] != user["tutor_id"]):
+        flash("You do not have access to this session room.", "error")
+        return redirect(url_for("sessions_page"))
+    mode = active_mode(user)
+    peer_name = row["tutor_name"] if mode == "Learning" else row["student_name"]
+    return render_template(
+        "portal/session_room.html",
+        room_title=f"{row['subject_code']} · {row['subject_name']}",
+        peer_name=peer_name,
+        session_row=row,
+        is_peer_room=False,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Agapay: In-App Messaging with Contact Masking & Integrity Guardrails
+# ---------------------------------------------------------------------------
+@app.route("/messages")
+@app.route("/messages/<int:other_user_id>", methods=["GET", "POST"])
+@login_required("member")
+def messages_page(other_user_id=None):
+    user = current_user()
+    db = get_db()
+    if request.method == "POST" and other_user_id:
+        try:
+            res = send_message(db, user["user_id"], other_user_id, request.form.get("body", ""))
+            if res["masked"]:
+                flash("Contact info or external links were masked until your first paid booking.", "info")
+            if res["flagged"]:
+                flash("Academic integrity notice: keep requests aligned with AGAPAY's Code of Conduct.", "error")
+        except AuthError as err:
+            flash(str(err), "error")
+        return redirect(url_for("messages_page", other_user_id=other_user_id))
+
+    convos = list_conversations(db, user["user_id"])
+    all_users = list_messageable_users(db, user["user_id"])
+    if not other_user_id and convos:
+        other_user_id = convos[0]["user_id"]
+    active_peer = None
+    thread, is_paid = [], False
+    if other_user_id:
+        active_peer = db.fetch_one(
+            """SELECT u.user_id, COALESCE(s.name, t.name, u.display_name, u.email) AS name,
+                      COALESCE(s.university, t.university, 'DLSU-D') AS university
+               FROM users u
+               LEFT JOIN students s ON s.student_id = u.student_id
+               LEFT JOIN tutors t ON t.tutor_id = u.tutor_id
+               WHERE u.user_id = ?""",
+            (other_user_id,),
+        )
+        if active_peer:
+            thread, is_paid = get_thread(db, user["user_id"], other_user_id)
+    return render_template(
+        "portal/messages.html",
+        convos=convos,
+        all_users=all_users,
+        active_peer=active_peer,
+        thread=thread,
+        is_paid=is_paid,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Agapay: PayMongo Checkout Simulation, 48h Protection & Disputes
+# ---------------------------------------------------------------------------
+@app.route("/sessions/<int:session_id>/pay", methods=["POST"])
+@login_required("member")
+def pay_session_route(session_id):
+    user = current_user()
+    method = request.form.get("method", "GCash")
+    try:
+        res = pay_for_session(get_db(), user["user_id"], session_id, method)
+        flash(f"Paid PHP {res['total']:.0f} via {method} (PayMongo Escrow Held · 48h Protection Active).", "success")
+    except (AuthError, PermissionDenied) as err:
+        flash(str(err), "error")
+    return redirect(url_for("sessions_page", tab="upcoming"))
+
+
+@app.route("/sessions/<int:session_id>/confirm", methods=["POST"])
+@login_required("member")
+def confirm_session_route(session_id):
+    user = current_user()
+    try:
+        res = confirm_session_completion(get_db(), user["user_id"], session_id)
+        flash(f"Session confirmed! PHP {res['net']:.2f} released to tutor's bi-weekly payout.", "success")
+    except (AuthError, PermissionDenied) as err:
+        flash(str(err), "error")
+    return redirect(url_for("sessions_page", tab="upcoming"))
+
+
+@app.route("/sessions/<int:session_id>/dispute", methods=["POST"])
+@login_required("member")
+def dispute_session_route(session_id):
+    user = current_user()
+    reason = request.form.get("reason", "")
+    details = request.form.get("details", "")
+    try:
+        open_dispute(get_db(), user["user_id"], session_id, reason, details)
+        flash("Dispute opened within the 48-hour protection window. Tutor payout is held pending COO review.", "info")
+    except (AuthError, PermissionDenied) as err:
+        flash(str(err), "error")
+    return redirect(url_for("sessions_page", tab="upcoming"))
+
+
+# ---------------------------------------------------------------------------
+# Agapay: Course-Code Study Repository & Peer Study Rooms
+# ---------------------------------------------------------------------------
+@app.route("/repository")
+@login_required("member")
+def repository_page():
+    user = current_user()
+    db = get_db()
+    q = (request.args.get("q") or "").strip()
+    univ = (request.args.get("university") or "").strip()
+    sql = "SELECT r.*, COALESCE(s.name, t.name, u.display_name, 'AGAPAY Verified Tutor') AS author_name FROM study_resources r LEFT JOIN users u ON u.user_id = r.author_user_id LEFT JOIN students s ON s.student_id = u.student_id LEFT JOIN tutors t ON t.tutor_id = u.tutor_id WHERE r.reported = 0"
+    params = []
+    if q:
+        sql += " AND (r.course_code LIKE ? OR r.title LIKE ?)"
+        params.extend([f"%{q}%", f"%{q}%"])
+    if univ:
+        sql += " AND r.university = ?"
+        params.append(univ)
+    sql += " ORDER BY r.resource_id DESC"
+    items = db.fetch_all(sql, tuple(params))
+
+    view_id = request.args.get("view", type=int)
+    viewed_item = None
+    if view_id:
+        try:
+            viewed_item = view_resource(db, user["user_id"], view_id)
+        except AuthError as err:
+            flash(str(err), "error")
+
+    views_used = monthly_repo_views(db, user["user_id"])
+    return render_template(
+        "portal/repository.html",
+        items=items,
+        viewed_item=viewed_item,
+        views_used=views_used,
+        has_unlimited=has_study_pass(user.get("plan", "free")) or has_tutor_pro(user.get("plan", "free")),
+        can_publish=has_tutor_pro(user.get("plan", "free")),
+        q=q,
+        univ=univ,
+    )
+
+
+@app.route("/repository/publish", methods=["POST"])
+@login_required("member")
+def publish_resource_route():
+    user = current_user()
+    try:
+        publish_resource(
+            get_db(),
+            user["user_id"],
+            request.form.get("course_code", ""),
+            request.form.get("university", "DLSU-D"),
+            request.form.get("title", ""),
+            request.form.get("resource_type", "Reviewer"),
+            request.form.get("content", ""),
+            request.form.get("original_attested") == "1",
+        )
+        flash("Study resource published to the repository!", "success")
+    except AuthError as err:
+        flash(str(err), "error")
+    return redirect(url_for("repository_page"))
+
+
+@app.route("/repository/<int:resource_id>/report", methods=["POST"])
+@login_required("member")
+def report_resource_route(resource_id):
+    get_db().execute("UPDATE study_resources SET reported = 1 WHERE resource_id = ?", (resource_id,))
+    flash("Resource hidden and queued for COO copyright/integrity review within 24 hours.", "info")
+    return redirect(url_for("repository_page"))
+
+
+@app.route("/peer-rooms")
+@login_required("member")
+def peer_rooms_page():
+    user = current_user()
+    db = get_db()
+    rooms = db.fetch_all("SELECT * FROM peer_rooms WHERE is_active = 1 ORDER BY room_id DESC")
+    mins_used = monthly_peer_minutes(db, user["user_id"])
+    return render_template(
+        "portal/peer_rooms.html",
+        rooms=rooms,
+        mins_used=mins_used,
+        has_unlimited=has_study_pass(user.get("plan", "free")),
+    )
+
+
+@app.route("/peer-rooms/create", methods=["POST"])
+@login_required("member")
+def create_peer_room_route():
+    user = current_user()
+    try:
+        create_peer_room(
+            get_db(),
+            user["user_id"],
+            request.form.get("course_code", ""),
+            request.form.get("university", "DLSU-D"),
+            request.form.get("title", ""),
+        )
+        flash("Peer study room created!", "success")
+    except AuthError as err:
+        flash(str(err), "error")
+    return redirect(url_for("peer_rooms_page"))
+
+
+@app.route("/peer-rooms/<int:room_id>/join")
+@login_required("member")
+def join_peer_room_route(room_id):
+    user = current_user()
+    try:
+        room = join_peer_room(get_db(), user["user_id"], room_id)
+        return render_template(
+            "portal/session_room.html",
+            room_title=f"Peer Study Room · {room['course_code']} — {room['title']}",
+            peer_name="Peer Study Group",
+            session_row=None,
+            is_peer_room=True,
+        )
+    except AuthError as err:
+        flash(str(err), "error")
+        return redirect(url_for("peer_rooms_page"))
+
+
+# ---------------------------------------------------------------------------
+# Agapay: Plans & Billing + AGAPAY for Orgs
+# ---------------------------------------------------------------------------
+@app.route("/plans")
+@login_required("member")
+def plans_page():
+    user = current_user()
+    return render_template("portal/plans.html", current_plan=user.get("plan", "free"))
+
+
+@app.route("/plans/switch", methods=["POST"])
+@login_required("member")
+def switch_plan_route():
+    user = current_user()
+    plan_code = request.form.get("plan", "free")
+    try:
+        switch_plan(get_db(), user["user_id"], plan_code)
+        flash(f"Switched active plan to {PLANS[plan_code]['name']}!", "success")
+    except AuthError as err:
+        flash(str(err), "error")
+    return redirect(url_for("plans_page"))
+
+
+@app.route("/orgs")
+@login_required("member")
+def orgs_page():
+    user = current_user()
+    events = list_org_events(get_db(), user["user_id"])
+    return render_template("portal/orgs.html", events=events)
+
+
+@app.route("/orgs/create", methods=["POST"])
+@login_required("member")
+def create_org_event_route():
+    user = current_user()
+    try:
+        create_org_event(
+            get_db(),
+            user["user_id"],
+            request.form.get("org_name", ""),
+            request.form.get("course_code", ""),
+            request.form.get("title", ""),
+            request.form.get("event_date", ""),
+            request.form.get("start_time", ""),
+            request.form.get("end_time", ""),
+        )
+        flash("Organization review session scheduled (up to 40 seats)!", "success")
+    except AuthError as err:
+        flash(str(err), "error")
+    return redirect(url_for("orgs_page"))
+
+
+@app.route("/orgs/<int:event_id>/rsvp", methods=["POST"])
+@login_required("member")
+def rsvp_org_event_route(event_id):
+    user = current_user()
+    try:
+        rsvp_org_event(get_db(), user["user_id"], event_id)
+        flash("Seat reserved for group review session!", "success")
+    except AuthError as err:
+        flash(str(err), "error")
+    return redirect(url_for("orgs_page"))
+
+
+@app.route("/orgs/<int:event_id>/checkin", methods=["POST"])
+@login_required("member")
+def checkin_org_event_route(event_id):
+    user = current_user()
+    try:
+        check_in_org_event(get_db(), user["user_id"], event_id)
+        flash("Attendance checked in!", "success")
+    except AuthError as err:
+        flash(str(err), "error")
+    return redirect(url_for("orgs_page"))
+
+
+# ---------------------------------------------------------------------------
+# Agapay: Tutor Hub (Verification, BIR Tax Onboarding, Payouts, Exam Pledge)
+# ---------------------------------------------------------------------------
+@app.route("/tutor/agapay", methods=["GET", "POST"])
+@login_required("member")
+def tutor_agapay_page():
+    user = current_user()
+    if not user["tutor_id"]:
+        flash("Activate Tutor mode in your profile first.", "error")
+        return redirect(url_for("my_profile"))
+    db = get_db()
+    if request.method == "POST":
+        action = request.form.get("action")
+        try:
+            if action == "settings":
+                update_tutor_agapay_settings(
+                    db,
+                    user["user_id"],
+                    int(request.form.get("hourly_rate", 200)),
+                    request.form.get("relief_pool") == "1",
+                    request.form.get("exam_pledge") == "1",
+                )
+                flash("Tutor rate & exam-week schedule controls updated!", "success")
+            elif action == "bir":
+                update_bir_onboarding(
+                    db,
+                    user["user_id"],
+                    request.form.get("bir_status", "sworn_below_500k"),
+                    request.form.get("cor_submitted") == "1",
+                    request.form.get("sworn_submitted") == "1",
+                )
+                flash("Assisted BIR tax onboarding status saved!", "success")
+            elif action == "verify":
+                submit_verification_request(
+                    db,
+                    user["user_id"],
+                    request.form.get("school_email", ""),
+                    request.form.get("id_type", "School ID"),
+                    request.form.get("cor_ref", ""),
+                    request.form.get("course_code", ""),
+                    request.form.get("grade_value", ""),
+                    request.form.get("honors_claim") == "1",
+                )
+                flash("Verification application submitted! COO review turnaround is within 72 hours.", "success")
+        except (ValueError, AuthError) as err:
+            flash(str(err), "error")
+        return redirect(url_for("tutor_agapay_page"))
+
+    summary = get_tutor_finance_summary(db, user["tutor_id"])
+    ver_reqs = db.fetch_all(
+        "SELECT * FROM verification_requests WHERE tutor_id = ? ORDER BY request_id DESC",
+        (user["tutor_id"],),
+    )
+    return render_template("portal/tutor_agapay.html", summary=summary, ver_reqs=ver_reqs)
+
+
+@app.route("/portfolio/<int:tutor_id>")
+def portfolio_page(tutor_id):
+    data = get_shareable_portfolio(get_db(), tutor_id)
+    if not data:
+        flash("Tutor portfolio not found.", "error")
+        return redirect(url_for("index"))
+    return render_template("portal/portfolio.html", p=data)
+
+
+# ---------------------------------------------------------------------------
+# Agapay: Admin Verification Desk & Disputes
+# ---------------------------------------------------------------------------
+@app.route("/admin/verification", methods=["GET", "POST"])
+@login_required("admin")
+def admin_verification_page():
+    db = get_db()
+    user = current_user()
+    if request.method == "POST":
+        req_id = request.form.get("request_id", type=int)
+        approve = request.form.get("decision") == "approve"
+        flags = {
+            "verified_student": request.form.get("badge_verified_student") == "1",
+            "course_verified": request.form.get("badge_course_verified") == "1",
+            "top_performer": request.form.get("badge_top_performer") == "1",
+            "trusted_tutor": request.form.get("badge_trusted_tutor") == "1",
+        }
+        try:
+            review_verification_request(db, user["user_id"], req_id, approve, flags, request.form.get("note", ""))
+            flash("Verification decision recorded.", "success")
+        except AuthError as err:
+            flash(str(err), "error")
+        return redirect(url_for("admin_verification_page"))
+
+    reqs = db.fetch_all(
+        """SELECT vr.*, t.name AS tutor_name, t.university, t.verified,
+                  t.badge_verified_student, t.badge_course_verified,
+                  t.badge_top_performer, t.badge_trusted_tutor
+           FROM verification_requests vr
+           JOIN tutors t ON t.tutor_id = vr.tutor_id
+           ORDER BY CASE WHEN vr.status = 'pending' THEN 0 ELSE 1 END, vr.request_id DESC"""
+    )
+    return render_template("admin/verification.html", reqs=reqs)
+
+
+@app.route("/admin/disputes", methods=["GET", "POST"])
+@login_required("admin")
+def admin_disputes_page():
+    db = get_db()
+    user = current_user()
+    if request.method == "POST":
+        dispute_id = request.form.get("dispute_id", type=int)
+        outcome = request.form.get("outcome", "resolved_refund")
+        note = request.form.get("note", "")
+        try:
+            resolve_dispute(db, user["user_id"], dispute_id, outcome, note)
+            flash("Dispute resolved and escrow updated.", "success")
+        except AuthError as err:
+            flash(str(err), "error")
+        return redirect(url_for("admin_disputes_page"))
+
+    disputes = db.fetch_all(
+        """SELECT d.*, s.session_date, s.start_time, s.end_time, s.hourly_rate, s.platform_fee,
+                  st.name AS student_name, t.name AS tutor_name, sub.subject_code
+           FROM disputes d
+           JOIN sessions s ON s.session_id = d.session_id
+           JOIN students st ON st.student_id = s.student_id
+           JOIN tutors t ON t.tutor_id = s.tutor_id
+           JOIN subjects sub ON sub.subject_id = s.subject_id
+           ORDER BY CASE WHEN d.status = 'open' THEN 0 ELSE 1 END, d.dispute_id DESC"""
+    )
+    flagged_sessions = db.fetch_all(
+        """SELECT s.*, st.name AS student_name, t.name AS tutor_name, sub.subject_code
+           FROM sessions s
+           JOIN students st ON st.student_id = s.student_id
+           JOIN tutors t ON t.tutor_id = s.tutor_id
+           JOIN subjects sub ON sub.subject_id = s.subject_id
+           WHERE s.flagged_integrity = 1
+           ORDER BY s.session_id DESC"""
+    )
+    return render_template("admin/disputes.html", disputes=disputes, flagged_sessions=flagged_sessions)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Session Room — AGAPAY{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+  <div>
+    <h1 class="page-title" style="margin:0;">{{ room_title }}</h1>
+    <p class="page-subtitle" style="margin:2px 0 0 0;">
+      LiveKit-ready Session Room ·
+      {% if session_row %}
+        Declared Purpose: <strong>{{ session_row.purpose or 'Concept Review' }}</strong> ·
+        {% if session_row.has_recording %}<span class="pill pill-green" style="font-size:11px;">● Recording Kept 7 Days</span>{% else %}<span class="pill pill-amber" style="font-size:11px;">Live Session (No Recording on Free Tier)</span>{% endif %}
+      {% else %}
+        Peer Study Room (No Tutor)
+      {% endif %}
+    </p>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button type="button" class="btn btn-outline btn-sm" id="btnToggleCam" onclick="toggleCamera()">Camera On/Off</button>
+    <button type="button" class="btn btn-outline btn-sm" id="btnToggleMic" onclick="toggleMic()">Mic Mute/Unmute</button>
+    <button type="button" class="btn btn-outline btn-sm" onclick="toggleScreenShare()">View-Only Screen Share</button>
+    <a href="{{ url_for('peer_rooms_page' if is_peer_room else 'sessions_page', tab='upcoming') }}" class="btn btn-danger-outline btn-sm">Leave Room</a>
+  </div>
+</div>
+
+<!-- Academic Integrity Boundary Banner -->
+<div class="card" style="background:var(--pill-green-bg); border-color:var(--primary); padding:10px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+  <div style="font-size:12.5px; color:var(--ink);">
+    <strong>Academic Integrity Guardrail (Section 9.6):</strong>
+    Screen sharing is <strong>view-only</strong> — tutors cannot type into or edit a student's graded code/files. Use parallel practice problems on the whiteboard.
+  </div>
+  <span class="pill pill-green">Auditable Session</span>
+</div>
+
+<div style="display:grid; grid-template-columns: 280px minmax(0, 1fr) 260px; gap:16px; align-items:start;">
+  <!-- Left: Video Feeds -->
+  <div style="display:flex; flex-direction:column; gap:12px;">
+    <div class="card" style="padding:10px;">
+      <div style="font-size:11.5px; font-weight:700; color:var(--muted); margin-bottom:6px;">YOU ({{ user.name }})</div>
+      <div style="position:relative; background:#0F2E20; border-radius:10px; overflow:hidden; aspect-ratio:4/3; display:flex; align-items:center; justify-content:center;">
+        <video id="localVideo" autoplay muted playsinline style="width:100%; height:100%; object-fit:cover; transform:scaleX(-1);"></video>
+        <div id="camFallback" style="display:none; position:absolute; inset:0; flex-direction:column; align-items:center; justify-content:center; color:#fff; text-align:center; padding:12px;">
+          <div class="avatar" style="width:52px; height:52px; font-size:18px; margin-bottom:8px;">{{ initials(user.name) }}</div>
+          <div style="font-size:12px; opacity:0.85;">Camera preview unavailable<br>(allow browser permission to show webcam)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:10px;">
+      <div style="font-size:11.5px; font-weight:700; color:var(--muted); margin-bottom:6px;">PARTICIPANT ({{ peer_name }})</div>
+      <div style="background:#173C2B; border-radius:10px; aspect-ratio:4/3; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#fff; text-align:center; padding:12px;">
+        <div class="avatar" style="width:52px; height:52px; font-size:18px; margin-bottom:8px; background:rgba(255,255,255,0.18);">{{ initials(peer_name) }}</div>
+        <div style="font-size:13px; font-weight:700;">{{ peer_name }}</div>
+        <div style="font-size:11px; color:#A7D7BE; margin-top:2px;">Connected · Audio Ready</div>
+      </div>
+    </div>
+
+    <div id="screenShareCard" class="card" style="display:none; padding:10px; border-color:var(--primary);">
+      <div style="font-size:11.5px; font-weight:700; color:var(--primary); margin-bottom:4px;">VIEW-ONLY SCREEN SHARE</div>
+      <div style="background:#1F2937; color:#E5E7EB; border-radius:8px; padding:12px; font-family:monospace; font-size:11.5px;">
+        // View-only mode active<br>
+        // Remote control disabled<br>
+        def bipartite_match(G):<br>
+        &nbsp;&nbsp;return "Discuss approach verbally"
+      </div>
+    </div>
+  </div>
+
+  <!-- Center: Excalidraw-Style Interactive Whiteboard -->
+  <div class="card" style="padding:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+      <div style="font-weight:800; font-size:14px; color:var(--ink);">Shared Whiteboard (Excalidraw-style Canvas)</div>
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="setPen('#016139', 3)">Green</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="setPen('#1F2937', 3)">Ink</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="setPen('#DC2626', 3)">Red</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="setPen('#FFFFFF', 18)">Eraser</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="clearBoard()">Clear</button>
+      </div>
+    </div>
+    <canvas id="wbCanvas" width="760" height="460" style="width:100%; height:440px; border:1px solid var(--border); border-radius:10px; background:#FFFFFF; cursor:crosshair; touch-action:none;"></canvas>
+  </div>
+
+  <!-- Right: In-Room Quick Chat -->
+  <div class="card" style="padding:14px; display:flex; flex-direction:column; height:520px;">
+    <div style="font-weight:800; font-size:14px; color:var(--ink); margin-bottom:10px;">In-Room Chat</div>
+    <div id="roomChatLog" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding-right:4px; margin-bottom:10px;">
+      <div style="background:var(--bg); padding:8px 10px; border-radius:8px; font-size:12px;">
+        <strong>AGAPAY System:</strong> Session room initialized. Whiteboard &amp; view-only screen share are ready.
+      </div>
+    </div>
+    <form onsubmit="sendRoomChat(event)" style="display:flex; gap:6px;">
+      <input type="text" id="roomChatInput" class="form-control" placeholder="Type a note..." style="min-height:36px; font-size:12.5px;">
+      <button type="submit" class="btn btn-primary btn-sm">Send</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 1. Live Webcam / Mic Preview with graceful fallback
+let localStream = null;
+let camOn = true;
+let micOn = true;
+
+async function startMedia() {
+  const video = document.getElementById('localVideo');
+  const fallback = document.getElementById('camFallback');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    fallback.style.display = 'flex';
+    return;
+  }
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    video.srcObject = localStream;
+  } catch (e) {
+    fallback.style.display = 'flex';
+  }
+}
+startMedia();
+
+function toggleCamera() {
+  if (!localStream) return;
+  camOn = !camOn;
+  localStream.getVideoTracks().forEach(t => t.enabled = camOn);
+  document.getElementById('btnToggleCam').textContent = camOn ? 'Camera On' : 'Camera Off';
+}
+function toggleMic() {
+  if (!localStream) return;
+  micOn = !micOn;
+  localStream.getAudioTracks().forEach(t => t.enabled = micOn);
+  document.getElementById('btnToggleMic').textContent = micOn ? 'Mic Unmuted' : 'Mic Muted';
+}
+function toggleScreenShare() {
+  const el = document.getElementById('screenShareCard');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+// 2. Interactive HTML5 Canvas Whiteboard
+const canvas = document.getElementById('wbCanvas');
+const ctx = canvas.getContext('2d');
+ctx.fillStyle = '#FFFFFF';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+let drawing = false;
+let penColor = '#016139';
+let penSize = 3;
+
+function setPen(color, size) {
+  penColor = color;
+  penSize = size;
+}
+function clearBoard() {
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width / rect.width),
+    y: (clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+function startDraw(e) {
+  drawing = true;
+  const p = getPos(e);
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+}
+function moveDraw(e) {
+  if (!drawing) return;
+  e.preventDefault();
+  const p = getPos(e);
+  ctx.lineTo(p.x, p.y);
+  ctx.strokeStyle = penColor;
+  ctx.lineWidth = penSize;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+}
+function stopDraw() { drawing = false; }
+
+canvas.addEventListener('mousedown', startDraw);
+canvas.addEventListener('mousemove', moveDraw);
+canvas.addEventListener('mouseup', stopDraw);
+canvas.addEventListener('mouseleave', stopDraw);
+canvas.addEventListener('touchstart', startDraw);
+canvas.addEventListener('touchmove', moveDraw);
+canvas.addEventListener('touchend', stopDraw);
+
+// 3. In-Room Chat
+function sendRoomChat(e) {
+  e.preventDefault();
+  const inp = document.getElementById('roomChatInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  const log = document.getElementById('roomChatLog');
+  const div = document.createElement('div');
+  div.style.cssText = 'background:var(--pill-green-bg); padding:8px 10px; border-radius:8px; font-size:12px;';
+  div.innerHTML = `<strong>You:</strong> ${text.replace(/</g, '&lt;')}`;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  inp.value = '';
+}
+</script>
+{% endblock %}

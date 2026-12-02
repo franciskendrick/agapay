@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}AGAPAY for Orgs — Group Review Sessions{% endblock %}
+
+{% block content %}
+<h1 class="page-title">AGAPAY for Orgs</h1>
+<p class="page-subtitle">Student organizations &amp; college student governments host up to 4 group review sessions/month for up to 40 participants with attendance tracking.</p>
+
+<div style="display:grid; grid-template-columns: minmax(0, 1fr) 340px; gap:18px; align-items:start;">
+  <div class="cards-grid-2">
+    {% for ev in events %}
+      <div class="match-card">
+        <div class="card-header-row">
+          <span class="pill pill-green">{{ ev.course_code }}</span>
+          <span class="pill pill-amber">{{ ev.registered_count }} / {{ ev.max_participants }} seats · {{ ev.attended_count }} checked in</span>
+        </div>
+        <div style="font-weight:800; font-size:15px; color:var(--ink); margin-bottom:2px;">{{ ev.title }}</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">Hosted by {{ ev.org_name }}</div>
+        <div class="meta-lines" style="margin-bottom:12px;">
+          <div>{{ ev.event_date }} · {{ fmt12(ev.start_time) }} – {{ fmt12(ev.end_time) }}</div>
+        </div>
+        <div class="card-actions">
+          {% if not ev.my_reg %}
+            <form method="post" action="{{ url_for('rsvp_org_event_route', event_id=ev.event_id) }}">
+              <button type="submit" class="btn btn-primary btn-sm">Reserve Seat (Free)</button>
+            </form>
+          {% elif not ev.my_reg.attended %}
+            <form method="post" action="{{ url_for('checkin_org_event_route', event_id=ev.event_id) }}">
+              <button type="submit" class="btn btn-primary btn-sm">Check In Attendance</button>
+            </form>
+          {% else %}
+            <span class="pill pill-green">✓ Attended</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:800; color:var(--ink);">Schedule Org Review Session</h3>
+    <p style="font-size:12px; color:var(--muted); margin:0 0 12px 0;">PHP 499/mo (Complimentary for partner College Student Governments).</p>
+    <form method="post" action="{{ url_for('create_org_event_route') }}">
+      <div class="form-group">
+        <label class="form-label">Organization / Student Gov</label>
+        <input type="text" name="org_name" class="form-control" placeholder="e.g. DLSU-D CICS Student Government" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Course Code</label>
+        <input type="text" name="course_code" class="form-control" placeholder="e.g. S-ITCS112" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Review Title</label>
+        <input type="text" name="title" class="form-control" placeholder="Pre-Midterm Review Session" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Date</label>
+        <input type="date" name="event_date" class="form-control" required>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="form-group">
+          <label class="form-label">Start</label>
+          <input type="time" name="start_time" class="form-control" value="18:00" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">End</label>
+          <input type="time" name="end_time" class="form-control" value="20:00" required>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Create Org Event</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}Tutor Hub (BIR, Badges &amp; Payouts) — AGAPAY{% endblock %}
+
+{% block content %}
+{% set t = summary.tutor %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+  <div>
+    <h1 class="page-title" style="margin:0;">Tutor Hub · Earnings, BIR &amp; Verification</h1>
+    <p class="page-subtitle" style="margin:2px 0 0 0;">Tutors keep 100% of their hourly rate. Bi-weekly payouts via PayMongo.</p>
+  </div>
+  <a href="{{ url_for('portfolio_page', tutor_id=t.tutor_id) }}" class="btn btn-primary btn-sm">Open Shareable Portfolio</a>
+</div>
+
+<!-- Top KPI Strip -->
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-bottom:20px;">
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); font-weight:700;">HELD IN ESCROW (48H)</div>
+    <div style="font-size:24px; font-weight:800; color:var(--ink);">PHP {{ '%.2f'|format(summary.held_balance) }}</div>
+  </div>
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); font-weight:700;">RELEASED PAYOUTS</div>
+    <div style="font-size:24px; font-weight:800; color:var(--primary);">PHP {{ '%.2f'|format(summary.released_total) }}</div>
+  </div>
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); font-weight:700;">CUMULATIVE REMITTANCE (BIR)</div>
+    <div style="font-size:24px; font-weight:800; color:{{ '#DC2626' if summary.near_400k_alert else 'var(--ink)' }};">PHP {{ '%.0f'|format(summary.cum_remittance) }} / 500k</div>
+    {% if summary.near_400k_alert %}<span class="pill pill-red" style="font-size:10px;">PHP 400k Threshold Alert</span>{% endif %}
+  </div>
+  <div class="card">
+    <div style="font-size:11.5px; color:var(--muted); font-weight:700;">ACTIVE BADGES</div>
+    <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:6px;">
+      {% if t.badge_verified_student %}<span class="pill pill-green" style="font-size:10px;">Verified Student</span>{% endif %}
+      {% if t.badge_course_verified %}<span class="pill pill-green" style="font-size:10px;">Course Verified</span>{% endif %}
+      {% if t.badge_top_performer %}<span class="pill pill-amber" style="font-size:10px;">Top Performer</span>{% endif %}
+      {% if t.badge_trusted_tutor %}<span class="pill pill-green" style="font-size:10px;">Trusted Tutor</span>{% endif %}
+      {% if t.badge_exam_ready %}<span class="pill pill-amber" style="font-size:10px;">Exam-Ready</span>{% endif %}
+      {% if not t.badge_verified_student %}<span class="pill pill-red" style="font-size:10px;">Pending Verification</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:18px; align-items:start;">
+  <!-- 1. Rate & Exam Week Controls -->
+  <div class="card">
+    <h3 style="margin:0 0 10px 0; font-size:16px; font-weight:800; color:var(--ink);">Rate &amp; Exam-Week Schedule Controls</h3>
+    <form method="post" action="{{ url_for('tutor_agapay_page') }}">
+      <input type="hidden" name="action" value="settings">
+      <div class="form-group">
+        <label class="form-label">Hourly Tutoring Rate (PHP) — You keep 100%</label>
+        <input type="number" name="hourly_rate" class="form-control" min="50" max="2000" value="{{ t.hourly_rate or 200 }}" required>
+      </div>
+      <label style="display:flex; gap:8px; align-items:start; font-size:12.5px; margin-bottom:10px;">
+        <input type="checkbox" name="exam_pledge" value="1" {{ 'checked' if t.exam_pledge else '' }}>
+        <span><strong>Exam Week Availability Pledge:</strong> Confirm pledged blocks 2 weeks before midterms/finals (≥90% kept earns Exam-Ready badge).</span>
+      </label>
+      <label style="display:flex; gap:8px; align-items:start; font-size:12.5px; margin-bottom:14px;">
+        <input type="checkbox" name="relief_pool" value="1" {{ 'checked' if t.relief_pool else '' }}>
+        <span><strong>Backup &amp; Relief Tutor Pool:</strong> Accept overflow bookings during exam weeks for priority placement.</span>
+      </label>
+      <button type="submit" class="btn btn-primary btn-full">Save Rate &amp; Controls</button>
+    </form>
+  </div>
+
+  <!-- 2. Assisted BIR Tax Onboarding (RR 16-2023) -->
+  <div class="card">
+    <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:800; color:var(--ink);">Assisted BIR Tax Onboarding (RR 16-2023)</h3>
+    <p style="font-size:12px; color:var(--muted); margin:0 0 12px 0;">E-marketplaces withhold 1% on ½ of gross remittances unless a BIR-received sworn declaration (&lt; PHP 500k/yr) is on file.</p>
+    <form method="post" action="{{ url_for('tutor_agapay_page') }}">
+      <input type="hidden" name="action" value="bir">
+      <div class="form-group">
+        <label class="form-label">Taxpayer Screening Status</label>
+        <select name="bir_status" class="form-control">
+          <option value="unregistered" {{ 'selected' if t.bir_status == 'unregistered' else '' }}>Unregistered (Needs Step-by-Step BIR Guide)</option>
+          <option value="sworn_below_500k" {{ 'selected' if t.bir_status == 'sworn_below_500k' else '' }}>BIR Registered + Sworn Declaration (&lt; PHP 500k, 0% WHT)</option>
+          <option value="registered_above_500k" {{ 'selected' if t.bir_status == 'registered_above_500k' else '' }}>BIR Registered (&gt; PHP 500k, 1% on ½ Gross WHT)</option>
+        </select>
+      </div>
+      <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; margin-bottom:8px;">
+        <input type="checkbox" name="cor_submitted" value="1" {{ 'checked' if t.bir_cor_submitted else '' }}>
+        <span>BIR Certificate of Registration (Form 2303) uploaded</span>
+      </label>
+      <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; margin-bottom:14px;">
+        <input type="checkbox" name="sworn_submitted" value="1" {{ 'checked' if t.bir_sworn_submitted else '' }}>
+        <span>BIR-received Sworn Declaration (&lt; PHP 500k) on file</span>
+      </label>
+      <button type="submit" class="btn btn-primary btn-full">Update BIR Status</button>
+    </form>
+  </div>
+
+  <!-- 3. Multi-Tiered Verification Application -->
+  <div class="card">
+    <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:800; color:var(--ink);">Submit Multi-Tiered Verification</h3>
+    <p style="font-size:12px; color:var(--muted); margin:0 0 12px 0;">COO Verification Desk reviews ID, COR, and live portal grade within 72 hours. Credentials are deleted 30 days after decision (RA 10173).</p>
+    <form method="post" action="{{ url_for('tutor_agapay_page') }}">
+      <input type="hidden" name="action" value="verify">
+      <div class="form-group">
+        <label class="form-label">School Email</label>
+        <input type="email" name="school_email" class="form-control" placeholder="name@dlsud.edu.ph" required>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="form-group">
+          <label class="form-label">ID Type</label>
+          <select name="id_type" class="form-control">
+            <option value="School ID">School ID + Selfie</option>
+            <option value="Government ID">Gov't ID + Selfie</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Current Term COR Ref</label>
+          <input type="text" name="cor_ref" class="form-control" placeholder="COR-2026-1042" required>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="form-group">
+          <label class="form-label">Course Code</label>
+          <input type="text" name="course_code" class="form-control" placeholder="S-ITCS112" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Course Grade</label>
+          <input type="text" name="grade_value" class="form-control" placeholder="e.g. 3.75 or 1.25" required>
+        </div>
+      </div>
+      <label style="display:flex; gap:8px; align-items:center; font-size:12px; margin-bottom:12px;">
+        <input type="checkbox" name="honors_claim" value="1">
+        <span>Include Dean's List / Top Performer honors certificate</span>
+      </label>
+      <button type="submit" class="btn btn-primary btn-full">Submit to Verification Desk</button>
+    </form>
+  </div>
+</div>
+
+<!-- Bi-Weekly Payout Ledger -->
+<div class="card" style="margin-top:18px;">
+  <h3 style="margin:0 0 10px 0; font-size:16px; font-weight:800; color:var(--ink);">Bi-Weekly Payout Ledger</h3>
+  {% if summary.payouts %}
+    <table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead>
+        <tr style="text-align:left; border-bottom:1px solid var(--border); color:var(--muted);">
+          <th style="padding:8px;">Period</th>
+          <th style="padding:8px;">Gross Rate</th>
+          <th style="padding:8px;">BIR Withholding</th>
+          <th style="padding:8px;">Net Payout</th>
+          <th style="padding:8px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in summary.payouts %}
+          <tr style="border-bottom:1px solid var(--border);">
+            <td style="padding:8px;">{{ p.period_label }}</td>
+            <td style="padding:8px;">PHP {{ '%.2f'|format(p.amount) }}</td>
+            <td style="padding:8px;">PHP {{ '%.2f'|format(p.withholding_tax) }}</td>
+            <td style="padding:8px; font-weight:700; color:var(--primary);">PHP {{ '%.2f'|format(p.net_amount) }}</td>
+            <td style="padding:8px;"><span class="pill pill-green">{{ p.status|title }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p style="font-size:13px; color:var(--muted); margin:0;">No released payouts yet. Confirm a held session to see bi-weekly payout entries.</p>
+  {% endif %}
+</div>
+{% endblock %}

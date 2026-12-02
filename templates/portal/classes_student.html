@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Match with Tutor — TUGMA{% endblock %}
+{% block title %}Match with Tutor — AGAPAY{% endblock %}
 
 {% block content %}
 <div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 22px; align-items: start;">
@@ -70,11 +70,27 @@
                 <div class="person-meta">
                   <div class="avatar">{{ initials(t.name) }}</div>
                   <div>
-                    <div class="person-name">{{ t.name }}</div>
-                    <div class="person-sub">{{ t.course }}, Year {{ t.grade_level }} · Peer tutor</div>
+                    <div class="person-name">
+                      {{ t.name }}
+                      {% if m.is_pro %}<span class="pill pill-green" style="font-size:10px;padding:1px 7px;">Featured · Tutor Pro</span>{% endif %}
+                    </div>
+                    <div class="person-sub">{{ t.university or 'DLSU-D' }} · {{ t.course }}, Year {{ t.grade_level }}</div>
+                    <div class="person-sub" style="color:var(--primary); font-weight:800;">
+                      PHP {{ t.hourly_rate or 200 }}/hr
+                      <span style="color:var(--muted); font-weight:500;">
+                        ({{ 'PHP 0 fee · Study Pass' if user_plan in ('study_pass_monthly', 'study_pass_semester', 'org') else '+ PHP 20 protection fee' }})
+                      </span>
+                    </div>
                     {% if t.avg_rating %}
                       <div class="person-sub" style="color:var(--ink); font-weight:700;">★ {{ '%.1f'|format(t.avg_rating) }} ({{ t.review_count }} reviews)</div>
                     {% endif %}
+                    <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:4px;">
+                      {% if t.badge_verified_student %}<span class="pill pill-green" style="font-size:10px;padding:1px 6px;">✓ Verified Student</span>{% endif %}
+                      {% if t.badge_course_verified %}<span class="pill pill-green" style="font-size:10px;padding:1px 6px;">✓ Course Verified</span>{% endif %}
+                      {% if t.badge_top_performer %}<span class="pill pill-amber" style="font-size:10px;padding:1px 6px;">★ Top Performer</span>{% endif %}
+                      {% if t.badge_trusted_tutor %}<span class="pill pill-green" style="font-size:10px;padding:1px 6px;">🛡 Trusted Tutor</span>{% endif %}
+                      {% if t.relief_pool %}<span class="pill pill-amber" style="font-size:10px;padding:1px 6px;">⚡ Relief Pool</span>{% endif %}
+                    </div>
                   </div>
                 </div>
                 <span class="pill pill-green">4/4 Compatibility</span>
@@ -95,7 +111,10 @@
               </div>
 
               <div class="card-actions">
-                <a href="{{ url_for('tutor_profile', tutor_id=t.tutor_id) }}" class="btn btn-outline btn-sm">View profile</a>
+                <a href="{{ url_for('portfolio_page', tutor_id=t.tutor_id) }}" class="btn btn-outline btn-sm">Portfolio</a>
+                {% if m.tutor_user_id %}
+                  <a href="{{ url_for('messages_page', other_user_id=m.tutor_user_id) }}" class="btn btn-outline btn-sm">Message</a>
+                {% endif %}
                 <button type="button" class="btn btn-primary btn-sm"
                         onclick='openRequestModal({{ t.tutor_id }}, {{ t.name|tojson }}, {{ selected_need.subject_id }}, {{ m.slot_options|tojson }})'>
                   Request tutoring
@@ -180,8 +199,16 @@
         <select name="slot" id="modalSlotSelect" class="form-control" required></select>
       </div>
       <div class="form-group">
+        <label class="form-label">Declared session purpose (Academic Integrity Policy)</label>
+        <select name="purpose" class="form-control" required>
+          {% for purp in PURPOSES %}
+            <option value="{{ purp }}">{{ purp }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
         <label class="form-label">Message / topic (optional)</label>
-        <textarea name="note" class="form-control" rows="3" placeholder="What would you like to focus on?"></textarea>
+        <textarea name="note" class="form-control" rows="3" placeholder="What would you like to focus on? (No live exams or graded answer keys)"></textarea>
       </div>
       <div style="display:flex; gap:10px; justify-content:flex-end;">
         <button type="button" class="btn btn-ghost" onclick="closeRequestModal()">Cancel</button>

@@ -936,7 +936,7 @@ button, input, select, textarea {
 
 .auth-left {
   background: linear-gradient(180deg, rgba(0, 72, 42, 0.62), rgba(5, 48, 31, 0.80)),
-            url('/assets/LaSalle_LogIn_Banner.jpg') center 25% / cover no-repeat;
+            url('/assets/LogIn_Banner.jpg') center 25% / cover no-repeat;
   color: var(--white);
   padding: 36px 40px;
   display: flex;

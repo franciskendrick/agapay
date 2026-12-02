@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Peer Study Rooms — AGAPAY{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+  <div>
+    <h1 class="page-title" style="margin:0;">Peer Study Rooms (Without a Tutor)</h1>
+    <p class="page-subtitle" style="margin:2px 0 0 0;">Collaborate with classmates on the same course code using the built-in video &amp; whiteboard room.</p>
+  </div>
+  <div class="card" style="padding:8px 14px;">
+    {% if has_unlimited %}
+      <span class="pill pill-green">Unlimited Hours (Study Pass)</span>
+    {% else %}
+      <span class="pill pill-amber">Free Tier: {{ mins_used }} / 180 mins used this month</span>
+    {% endif %}
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns: minmax(0, 1fr) 320px; gap:18px; align-items:start;">
+  <div class="cards-grid-2">
+    {% for r in rooms %}
+      <div class="match-card">
+        <div class="card-header-row">
+          <span class="pill pill-green">{{ r.course_code }}</span>
+          <span class="pill pill-amber">{{ r.university }}</span>
+        </div>
+        <div style="font-weight:800; font-size:15px; color:var(--ink); margin-bottom:6px;">{{ r.title }}</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:12px;">Built-in camera, audio, whiteboard &amp; chat</div>
+        <a href="{{ url_for('join_peer_room_route', room_id=r.room_id) }}" class="btn btn-primary btn-sm">Join Study Room</a>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 12px 0; font-size:16px; font-weight:800; color:var(--ink);">Open a Peer Study Room</h3>
+    <form method="post" action="{{ url_for('create_peer_room_route') }}">
+      <div class="form-group">
+        <label class="form-label">Course Code</label>
+        <input type="text" name="course_code" class="form-control" placeholder="e.g. S-ITCS112" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">University</label>
+        <select name="university" class="form-control">
+          {% for u in UNIVERSITIES %}<option value="{{ u }}">{{ u }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Room Topic</label>
+        <input type="text" name="title" class="form-control" placeholder="e.g. Finals Review Group" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Create Room</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
