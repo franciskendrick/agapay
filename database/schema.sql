@@ -279,5 +279,123 @@ CREATE TABLE tutor_certificates (
     CHECK (status != 'in_progress' OR earned_date IS NULL)
 );
 
+-- ============================================================
+-- 12. AGAPAY PLATFORM TABLES
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS messages (
+    message_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_user_id     INTEGER NOT NULL,
+    receiver_user_id   INTEGER NOT NULL,
+    session_id         INTEGER,
+    body               TEXT NOT NULL,
+    masked_body        TEXT NOT NULL,
+    has_masked_contact INTEGER NOT NULL DEFAULT 0,
+    flagged_integrity  INTEGER NOT NULL DEFAULT 0,
+    is_read            INTEGER NOT NULL DEFAULT 0,
+    created_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS disputes (
+    dispute_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id       INTEGER NOT NULL,
+    reporter_user_id INTEGER NOT NULL,
+    reason           TEXT NOT NULL,
+    details          TEXT,
+    status           TEXT NOT NULL DEFAULT 'open'
+                     CHECK (status IN ('open', 'resolved_refund', 'resolved_partial', 'resolved_tutor')),
+    resolution_note  TEXT,
+    created_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at      TEXT
+);
+
+CREATE TABLE IF NOT EXISTS verification_requests (
+    request_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    tutor_id      INTEGER NOT NULL REFERENCES tutors(tutor_id) ON DELETE CASCADE,
+    school_email  TEXT NOT NULL,
+    id_type       TEXT NOT NULL,
+    cor_ref       TEXT NOT NULL,
+    course_code   TEXT NOT NULL,
+    grade_value   TEXT NOT NULL,
+    rubric_score  INTEGER DEFAULT 3,
+    honors_claim  INTEGER NOT NULL DEFAULT 0,
+    status        TEXT NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending', 'approved', 'rejected')),
+    reviewer_note TEXT,
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS study_resources (
+    resource_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    author_user_id    INTEGER,
+    course_code       TEXT NOT NULL,
+    university        TEXT NOT NULL DEFAULT 'DLSU-D',
+    title             TEXT NOT NULL,
+    resource_type     TEXT NOT NULL CHECK (resource_type IN ('Reviewer', 'Practice Set', 'Notes')),
+    content           TEXT NOT NULL,
+    original_attested INTEGER NOT NULL DEFAULT 1,
+    reported          INTEGER NOT NULL DEFAULT 0,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS resource_views (
+    view_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    resource_id INTEGER NOT NULL REFERENCES study_resources(resource_id) ON DELETE CASCADE,
+    viewed_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS peer_rooms (
+    room_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    creator_user_id INTEGER,
+    course_code     TEXT NOT NULL,
+    university      TEXT NOT NULL DEFAULT 'DLSU-D',
+    title           TEXT NOT NULL,
+    is_active       INTEGER NOT NULL DEFAULT 1,
+    created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS peer_room_logs (
+    log_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL,
+    room_id      INTEGER NOT NULL REFERENCES peer_rooms(room_id) ON DELETE CASCADE,
+    minutes_used INTEGER NOT NULL DEFAULT 30,
+    logged_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS org_events (
+    event_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    org_name          TEXT NOT NULL,
+    organizer_user_id INTEGER,
+    course_code       TEXT NOT NULL,
+    title             TEXT NOT NULL,
+    event_date        TEXT NOT NULL,
+    start_time        TEXT NOT NULL,
+    end_time          TEXT NOT NULL,
+    max_participants  INTEGER NOT NULL DEFAULT 40,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS org_registrations (
+    event_id      INTEGER NOT NULL REFERENCES org_events(event_id) ON DELETE CASCADE,
+    user_id       INTEGER NOT NULL,
+    attended      INTEGER NOT NULL DEFAULT 0,
+    registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (event_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS tutor_payouts (
+    payout_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    tutor_id        INTEGER NOT NULL REFERENCES tutors(tutor_id) ON DELETE CASCADE,
+    amount          REAL NOT NULL,
+    withholding_tax REAL NOT NULL DEFAULT 0,
+    net_amount      REAL NOT NULL,
+    period_label    TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'scheduled'
+                    CHECK (status IN ('scheduled', 'paid')),
+    created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- END OF SCHEMA
 -- ============================================================
