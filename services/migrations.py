@@ -180,12 +180,257 @@ def _migration_4_profiles(connection):
         connection.rollback()
         raise
 
+def _add_column_if_missing(connection, table, column, definition):
+    existing = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+    if column not in existing:
+        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def _migration_5_agapay(connection):
+    """Agapay platform tables and columns (multi-campus, payments, chat,
+    study repository, peer rooms, multi-tiered verification, BIR, plans, orgs)."""
+    connection.execute("BEGIN")
+    try:
+        # 1. Students & Tutors & Users extensions
+        _add_column_if_missing(connection, "students", "university", "TEXT NOT NULL DEFAULT 'DLSU-D'")
+
+        for col, defn in [
+            ("university", "TEXT NOT NULL DEFAULT 'DLSU-D'"),
+            ("hourly_rate", "INTEGER NOT NULL DEFAULT 200"),
+            ("relief_pool", "INTEGER NOT NULL DEFAULT 0"),
+            ("exam_pledge", "INTEGER NOT NULL DEFAULT 0"),
+            ("badge_verified_student", "INTEGER NOT NULL DEFAULT 0"),
+            ("badge_course_verified", "INTEGER NOT NULL DEFAULT 0"),
+            ("badge_top_performer", "INTEGER NOT NULL DEFAULT 0"),
+            ("badge_trusted_tutor", "INTEGER NOT NULL DEFAULT 0"),
+            ("badge_exam_ready", "INTEGER NOT NULL DEFAULT 0"),
+            ("bir_status", "TEXT NOT NULL DEFAULT 'unregistered'"),
+            ("bir_cor_submitted", "INTEGER NOT NULL DEFAULT 0"),
+            ("bir_sworn_submitted", "INTEGER NOT NULL DEFAULT 0"),
+            ("bir_cumulative_remittance", "REAL NOT NULL DEFAULT 0"),
+        ]:
+            _add_column_if_missing(connection, "tutors", col, defn)
+
+        _add_column_if_missing(connection, "users", "plan", "TEXT NOT NULL DEFAULT 'free'")
+        _add_column_if_missing(connection, "users", "plan_expires_at", "TEXT")
+
+        # 2. Sessions extensions (payments, purpose, integrity, recording)
+        for col, defn in [
+            ("purpose", "TEXT NOT NULL DEFAULT 'Concept Review'"),
+            ("flagged_integrity", "INTEGER NOT NULL DEFAULT 0"),
+            ("hourly_rate", "INTEGER NOT NULL DEFAULT 200"),
+            ("platform_fee", "INTEGER NOT NULL DEFAULT 20"),
+            ("payment_status", "TEXT NOT NULL DEFAULT 'unpaid'"),
+            ("payment_method", "TEXT"),
+            ("has_recording", "INTEGER NOT NULL DEFAULT 0"),
+        ]:
+            _add_column_if_missing(connection, "sessions", col, defn)
+
+        # 3. In-app messaging with contact masking & integrity flags
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS messages (
+                message_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_user_id     INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                receiver_user_id   INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                session_id         INTEGER REFERENCES sessions(session_id) ON DELETE SET NULL,
+                body               TEXT NOT NULL,
+                masked_body        TEXT NOT NULL,
+                has_masked_contact INTEGER NOT NULL DEFAULT 0,
+                flagged_integrity  INTEGER NOT NULL DEFAULT 0,
+                is_read            INTEGER NOT NULL DEFAULT 0,
+                created_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # 4. 48-hour protection window disputes
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS disputes (
+                dispute_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id       INTEGER NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+                reporter_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                reason           TEXT NOT NULL,
+                details          TEXT,
+                status           TEXT NOT NULL DEFAULT 'open'
+                                 CHECK (status IN ('open', 'resolved_refund', 'resolved_partial', 'resolved_tutor')),
+                resolution_note  TEXT,
+                created_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                resolved_at      TEXT
+            )
+        """)
+
+        # 5. Multi-tiered tutor verification desk
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS verification_requests (
+                request_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+                tutor_id      INTEGER NOT NULL REFERENCES tutors(tutor_id) ON DELETE CASCADE,
+                school_email  TEXT NOT NULL,
+                id_type       TEXT NOT NULL,
+                cor_ref       TEXT NOT NULL,
+                course_code   TEXT NOT NULL,
+                grade_value   TEXT NOT NULL,
+                rubric_score  INTEGER DEFAULT 3,
+                honors_claim  INTEGER NOT NULL DEFAULT 0,
+                status        TEXT NOT NULL DEFAULT 'pending'
+                              CHECK (status IN ('pending', 'approved', 'rejected')),
+                reviewer_note TEXT,
+                created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at   TEXT
+            )
+        """)
+
+        # 6. Course-code study repository & quota views
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS study_resources (
+                resource_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                author_user_id    INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+                course_code       TEXT NOT NULL,
+                university        TEXT NOT NULL DEFAULT 'DLSU-D',
+                title             TEXT NOT NULL,
+                resource_type     TEXT NOT NULL CHECK (resource_type IN ('Reviewer', 'Practice Set', 'Notes')),
+                content           TEXT NOT NULL,
+                original_attested INTEGER NOT NULL DEFAULT 1,
+                reported          INTEGER NOT NULL DEFAULT 0,
+                created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS resource_views (
+                view_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id     INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                resource_id INTEGER NOT NULL REFERENCES study_resources(resource_id) ON DELETE CASCADE,
+                viewed_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # 7. Peer study rooms without a tutor
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS peer_rooms (
+                room_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                creator_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+                course_code     TEXT NOT NULL,
+                university      TEXT NOT NULL DEFAULT 'DLSU-D',
+                title           TEXT NOT NULL,
+                is_active       INTEGER NOT NULL DEFAULT 1,
+                created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS peer_room_logs (
+                log_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id      INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                room_id      INTEGER NOT NULL REFERENCES peer_rooms(room_id) ON DELETE CASCADE,
+                minutes_used INTEGER NOT NULL DEFAULT 30,
+                logged_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # 8. AGAPAY for Orgs (group review sessions up to 40 participants)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS org_events (
+                event_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                org_name          TEXT NOT NULL,
+                organizer_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+                course_code       TEXT NOT NULL,
+                title             TEXT NOT NULL,
+                event_date        TEXT NOT NULL,
+                start_time        TEXT NOT NULL,
+                end_time          TEXT NOT NULL,
+                max_participants  INTEGER NOT NULL DEFAULT 40,
+                created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS org_registrations (
+                event_id      INTEGER NOT NULL REFERENCES org_events(event_id) ON DELETE CASCADE,
+                user_id       INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                attended      INTEGER NOT NULL DEFAULT 0,
+                registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (event_id, user_id)
+            )
+        """)
+
+        # 9. Tutor bi-weekly payout ledger
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS tutor_payouts (
+                payout_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                tutor_id        INTEGER NOT NULL REFERENCES tutors(tutor_id) ON DELETE CASCADE,
+                amount          REAL NOT NULL,
+                withholding_tax REAL NOT NULL DEFAULT 0,
+                net_amount      REAL NOT NULL,
+                period_label    TEXT NOT NULL,
+                status          TEXT NOT NULL DEFAULT 'scheduled'
+                                CHECK (status IN ('scheduled', 'paid')),
+                created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Make pre-seeded verified tutors demo-ready with badges & BIR clearance
+        connection.execute("""
+            UPDATE tutors
+            SET badge_verified_student = 1,
+                badge_course_verified = 1,
+                bir_status = 'sworn_below_500k',
+                bir_cor_submitted = 1,
+                bir_sworn_submitted = 1
+            WHERE verified = 1 AND badge_verified_student = 0
+        """)
+
+        # Seed sample study repository items if empty
+        if connection.execute("SELECT COUNT(*) FROM study_resources").fetchone()[0] == 0:
+            connection.executemany(
+                """INSERT INTO study_resources
+                   (course_code, university, title, resource_type, content, original_attested)
+                   VALUES (?, ?, ?, ?, ?, 1)""",
+                [
+                    ("S-ITCS112", "DLSU-D", "Bipartite Graphs & Matching Cheat Sheet", "Reviewer",
+                     "Key definitions: A bipartite graph G = (V1 U V2, E) has no odd-length cycles. Hall's Marriage Theorem states a matching covering V1 exists iff |N(S)| >= |S| for every subset S of V1. Practice: Check degree sequences and alternating paths before exam week.",),
+                    ("S-ITCS112", "DLSU-D", "Set Theory & Predicate Logic Drill (10 Items)", "Practice Set",
+                     "1. Prove (A - B) U (B - A) = (A U B) - (A n B).\n2. Negate: For all x in Z, there exists y in Z such that x + y = 0.\n3. Determine truth value of P(x) -> Q(x) on finite domain {1,2,3,4}.",),
+                    ("CS201", "UST", "Big-O, Recurrence Relations & Trees Summary", "Notes",
+                     "Master Theorem quick guide: T(n) = aT(n/b) + f(n). Compare f(n) against n^(log_b a). Includes worked examples for MergeSort, Binary Search, and AVL rotations.",),
+                    ("MATH104", "Mapúa", "Calculus II Integration Techniques Drills", "Practice Set",
+                     "Original practice set covering integration by parts, partial fractions, and trigonometric substitution with step-by-step hints.",),
+                ],
+            )
+
+        # Seed sample peer study rooms if empty
+        if connection.execute("SELECT COUNT(*) FROM peer_rooms").fetchone()[0] == 0:
+            connection.executemany(
+                "INSERT INTO peer_rooms (course_code, university, title) VALUES (?, ?, ?)",
+                [
+                    ("S-ITCS112", "DLSU-D", "Discrete Structures Midterm Cram Room"),
+                    ("S-ITCS123", "DLSU-D", "Data Structures & Algorithms — Trees & Graphs"),
+                    ("CS201", "UST", "Algorithms Peer Problem Solving"),
+                ],
+            )
+
+        # Seed sample AGAPAY for Orgs review events if empty
+        if connection.execute("SELECT COUNT(*) FROM org_events").fetchone()[0] == 0:
+            connection.executemany(
+                """INSERT INTO org_events
+                   (org_name, course_code, title, event_date, start_time, end_time, max_participants)
+                   VALUES (?, ?, ?, ?, ?, ?, 40)""",
+                [
+                    ("DLSU-D CICS Student Government", "S-ITCS112", "Repasuri: Discrete Structures 1 Final Review", "2026-12-10", "18:00", "20:00"),
+                    ("DLSU-D COED Student Government", "EDUC101", "Pre-Finals Facilitating Learner-Centered Teaching", "2026-12-12", "14:00", "16:00"),
+                    ("UST Computer Science Society", "CS201", "Data Structures & Graph Theory Mock Exam", "2026-12-14", "19:00", "21:00"),
+                ],
+            )
+
+        connection.execute("PRAGMA user_version = 5")
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
 # (target_version, script or function). Append new migrations here.
 MIGRATIONS = [
     (1, MIGRATION_1_USERS),
     (2, MIGRATION_2_DUAL_ROLE),
     (3, MIGRATION_3_SESSIONS),
     (4, _migration_4_profiles),
+    (5, _migration_5_agapay),
 ]
 
 

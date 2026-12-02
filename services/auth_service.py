@@ -76,7 +76,7 @@ _USER_QUERY = """
 """
 
 
-def _session_dict(row):
+def _session_dict(row, plan="free"):
     modes = []
     if row["student_id"] is not None:
         modes.append("Learning")
@@ -91,6 +91,7 @@ def _session_dict(row):
         "tutor_id": row["tutor_id"],
         "modes": modes,
         "name": row["name"],
+        "plan": plan or "free",
     }
 
 
@@ -99,7 +100,14 @@ def get_user(db, user_id):
     row = db.fetch_one(_USER_QUERY + " WHERE u.user_id = ?", (user_id,))
     if row is None or not row["is_active"]:
         return None
-    return _session_dict(row)
+    plan = "free"
+    try:
+        p_row = db.fetch_one("SELECT plan FROM users WHERE user_id = ?", (user_id,))
+        if p_row and p_row["plan"]:
+            plan = p_row["plan"]
+    except Exception:
+        plan = "free"
+    return _session_dict(row, plan=plan)
 
 
 def require_role(db, user_id, *roles):

@@ -85,11 +85,11 @@ def _is_busy(db, day, start, end, students, tutors, exclude_id=None):
 
 # ------------------------------------------------------------- request
 def request_session(db, user_id, tutor_id, subject_id, session_date,
-                    start, end, note=""):
+                    start, end, note="", purpose="Concept Review"):
     user = require_role(db, user_id, "student")
     student_id = user["student_id"]
 
-    tutor = db.fetch_one("SELECT verified FROM tutors WHERE tutor_id = ?", (tutor_id,))
+    tutor = db.fetch_one("SELECT verified, hourly_rate FROM tutors WHERE tutor_id = ?", (tutor_id,))
     if tutor is None or not tutor["verified"]:
         raise AuthError("That tutor is not available.")
     if user["tutor_id"] == tutor_id:
@@ -128,11 +128,19 @@ def request_session(db, user_id, tutor_id, subject_id, session_date,
     if _is_busy(db, session_date, start, end, students, tutors):
         raise AuthError("One of you already has a session at that time.")
 
+    from services.agapay_service import PURPOSES, check_integrity_keywords, has_study_pass
+
+    clean_purpose = purpose if purpose in PURPOSES else "Concept Review"
+    flagged = 1 if check_integrity_keywords(note) else 0
+    rate = tutor["hourly_rate"] or 200
+    fee = 0 if has_study_pass(user.get("plan", "free")) else 20
+
     db.execute(
         "INSERT INTO sessions (student_id, tutor_id, subject_id, session_date, "
-        "start_time, end_time, note) VALUES (?,?,?,?,?,?,?)",
+        "start_time, end_time, note, purpose, flagged_integrity, hourly_rate, platform_fee) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (student_id, tutor_id, subject_id, session_date, start, end,
-         (note or "").strip()[:200] or None),
+         (note or "").strip()[:200] or None, clean_purpose, flagged, rate, fee),
     )
 
 
